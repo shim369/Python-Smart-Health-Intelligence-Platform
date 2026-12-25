@@ -180,10 +180,11 @@ def _line_chart(
 st.subheader(t("睡眠・体調"))
 
 sleep_logs = get_sleep_service().list_sleep_logs(user_id)
+# 睡眠は起床した日に数える(24時間の帯、「AIに質問」と同じ決まり)。
 _bar_chart(
     group_sum_by_date(
         sleep_logs,
-        lambda s: jst_date_of(s.bedtime),
+        lambda s: jst_date_of(s.wake_time),
         lambda s: s.duration_minutes / 60,
         _DAYS,
     ),

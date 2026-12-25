@@ -955,7 +955,8 @@ all_learning_logs = learning_service.list_learning_logs(user_id)
 
 meal_logs_today = [m for m in all_meal_logs if jst_date_of(m.consumed_at) == journal_date]
 workout_logs_today = [w for w in all_workout_logs if jst_date_of(w.performed_at) == journal_date]
-sleep_logs_today = [s for s in all_sleep_logs if jst_date_of(s.bedtime) == journal_date]
+# 睡眠は起床した日の記録として扱う(ダッシュボードと同じ決まり)。
+sleep_logs_today = [s for s in all_sleep_logs if jst_date_of(s.wake_time) == journal_date]
 weight_logs_today = [w for w in all_weight_logs if jst_date_of(w.recorded_at) == journal_date]
 health_logs_today = [h for h in all_health_logs if jst_date_of(h.recorded_at) == journal_date]
 learning_logs_today = [
