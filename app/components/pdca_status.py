@@ -1,4 +1,4 @@
-"""「今日」ページのPDCA進捗インジケーター(例: 「P:済 D:一部 C:未 A:未」)を
+"""「今日」ページのPDCA進捗インジケーター(例: 「計画は記入済み、実績は途中」)を
 判定する、Streamlit非依存の純粋関数。requirements.md 4.4節・4.5節。
 """
 
@@ -8,9 +8,9 @@ from dataclasses import dataclass
 
 from i18n import t
 
-DONE = "済"
-PARTIAL = "一部"
-NOT_DONE = "未"
+DONE = "記入済み"
+PARTIAL = "途中"
+NOT_DONE = "未記入"
 """日本語の原文定数(テスト・内部ロジック用)。実際に表示する値は
 `compute_pdca_status`内で`t()`により翻訳してから`PdcaStatus`へ詰める。"""
 
@@ -34,7 +34,7 @@ def compute_pdca_status(
 
     `do_section_counts`はD(実績)の各サブセクション(食事・運動・睡眠・
     体調・学習等・買い物メモ)ごとの件数。1件以上あるサブセクションの割合で
-    「済/一部/未」を判定する。
+    「記入済み/途中/未記入」を判定する。
     """
     plan = DONE if has_plan else NOT_DONE
 

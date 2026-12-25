@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from html import escape
 
@@ -44,9 +44,14 @@ class SleepMark:
 @dataclass(frozen=True, kw_only=True, slots=True)
 class MealMark:
     left: float
-    is_dinner: bool
+    meal_type: MealType | None
+    """Noneは区分が決まらない「最後の食事」(平均の時刻を出すとき)。"""
     at: str
     """日本時間の時刻(HH:MM)。"""
+
+    @property
+    def is_large(self) -> bool:
+        return self.meal_type in (MealType.DINNER, None)
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -60,6 +65,12 @@ class WorkoutMark:
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
+class NowMark:
+    left: float
+    at: str
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
 class BandRow:
     day: date
     sleeps: tuple[SleepMark, ...] = ()
@@ -69,6 +80,7 @@ class BandRow:
     """その日に起きた睡眠の合計。記録が無ければNone(0分と区別する)。"""
     label: str | None = None
     """日付の代わりに出す見出し。"""
+    now: NowMark | None = None
 
     @property
     def is_short_sleep(self) -> bool:
@@ -87,14 +99,20 @@ def _percent(day: date, moment: datetime) -> float:
     return (moment - start).total_seconds() / 60 / _DAY_MINUTES * 100
 
 
+def _clock(moment: datetime) -> str:
+    return moment.astimezone(APP_TIMEZONE).strftime("%H:%M")
+
+
 def build_band_rows(
     days: Iterable[date],
     *,
     sleep_logs: Iterable[SleepLog],
     meal_logs: Iterable[MealLog],
     workout_logs: Iterable[WorkoutLog],
+    now: datetime | None = None,
 ) -> list[BandRow]:
-    """`days`の並び順で、1日1行の配置を返す。記録が無い日も行として残す。"""
+    """`days`の並び順で、1日1行の配置を返す。記録が無い日も行として残す。
+    `now`を渡すと、その時刻が入る行に「いま」の線を付ける。"""
     ordered = list(days)
     sleeps: dict[date, list[SleepMark]] = {d: [] for d in ordered}
     totals: dict[date, int] = {}
@@ -120,8 +138,8 @@ def build_band_rows(
             meals[day].append(
                 MealMark(
                     left=_percent(day, meal.consumed_at),
-                    is_dinner=meal.meal_type == MealType.DINNER,
-                    at=meal.consumed_at.astimezone(APP_TIMEZONE).strftime("%H:%M"),
+                    meal_type=meal.meal_type,
+                    at=_clock(meal.consumed_at),
                 )
             )
 
@@ -150,9 +168,51 @@ def build_band_rows(
             meals=tuple(sorted(meals[d], key=lambda m: m.left)),
             workouts=tuple(sorted(workouts[d], key=lambda m: m.left)),
             sleep_minutes=totals.get(d),
+            now=NowMark(left=_percent(d, now), at=_clock(now))
+            if now is not None and band_day_of(now) == d
+            else None,
         )
         for d in ordered
     ]
+
+
+def is_night_sleep(sleep: SleepLog, wake_day: date) -> bool:
+    """`wake_day`の朝に終わる夜の睡眠か(昼以降に始めた仮眠を除く)。"""
+    return local_date_of(sleep.wake_time) == wake_day and sleep.bedtime < local_datetime(
+        wake_day, time(12, 0)
+    )
+
+
+def build_day_rows(
+    day: date,
+    *,
+    sleep_logs: Iterable[SleepLog],
+    meal_logs: Iterable[MealLog],
+    workout_logs: Iterable[WorkoutLog],
+    now: datetime,
+) -> list[BandRow]:
+    """「今日」ページ用の行。`day`の行に、必要なら「今夜」の行を足す。
+
+    帯は18時で次の行に移るため、`day`の夕食は`day`の行に現れない。`day`の
+    18時を過ぎたか、18時以降の記録があるときに2行目を出す。2行目に入れるのは
+    `day`の夜の記録だけで、翌朝以降の食事や運動は含めない。
+    """
+    sleeps, meals, workouts = list(sleep_logs), list(meal_logs), list(workout_logs)
+    [today] = build_band_rows(
+        [day], sleep_logs=sleeps, meal_logs=meals, workout_logs=workouts, now=now
+    )
+    following = day + timedelta(days=1)
+    [night] = build_band_rows(
+        [following],
+        sleep_logs=[s for s in sleeps if is_night_sleep(s, following)],
+        meal_logs=[m for m in meals if local_date_of(m.consumed_at) == day],
+        workout_logs=[w for w in workouts if local_date_of(w.performed_at) == day],
+        now=now if local_date_of(now) == day else None,
+    )
+    if not (night.sleeps or night.meals or night.workouts or night.now):
+        return [today]
+    label = t("今夜") if local_date_of(now) == day else t("この日の夜")
+    return [today, replace(night, label=label)]
 
 
 # ============================================================
@@ -184,7 +244,7 @@ def place_label(mark: _Interval, width: float, occupied: Iterable[_Interval]) ->
 
 
 def _meal_interval(meal: MealMark) -> _Interval:
-    radius = (9 if meal.is_dinner else 7) / _TRACK_PX * 100
+    radius = (9 if meal.is_large else 7) / _TRACK_PX * 100
     return (meal.left - radius, meal.left + radius)
 
 
@@ -223,7 +283,52 @@ def _label_html(mark: _Interval, text: str, occupied: list[_Interval]) -> str:
     return f'<span class="db-text" style="{style}">{escape(text)}</span>'
 
 
-def _row_html(row: BandRow, *, with_text: bool, show_date: bool) -> str:
+def _meal_name(meal_type: MealType | None) -> str:
+    names = {
+        MealType.BREAKFAST: t("朝食"),
+        MealType.LUNCH: t("昼食"),
+        MealType.DINNER: t("夕食"),
+        MealType.SNACK: t("間食"),
+        MealType.PRE_WORKOUT: t("運動前の食事"),
+    }
+    return t("最後の食事") if meal_type is None else names[meal_type]
+
+
+def _workout_text(workout: WorkoutMark) -> str:
+    if workout.minutes is None:
+        return t("運動")
+    return f"{t('運動')} {t('{minutes}分', minutes=workout.minutes)}"
+
+
+def _labels_below(row: BandRow) -> list[str]:
+    """大きい表示で、印の下に中央揃えで置く文字。重なるときは1段下げ、
+    2段とも埋まっていれば省く。"""
+    items = [(m.left, f"{_meal_name(m.meal_type)} {m.at}") for m in row.meals]
+    items += [(w.left + (w.width or 0) / 2, _workout_text(w)) for w in row.workouts]
+    lanes: list[float] = [-100.0, -100.0]  # 各段の、最後の文字の右端
+    parts = []
+    for center, text in sorted(items):
+        half = _text_percent(text) / 2
+        lane = next((i for i, end in enumerate(lanes) if center - half >= end + _GAP), None)
+        if lane is None:
+            continue
+        lanes[lane] = center + half
+        parts.append(
+            f'<span class="db-text db-below db-lane-{lane}" style="left:{center:.3f}%">'
+            f"{escape(text)}</span>"
+        )
+    return parts
+
+
+def _now_html(now: NowMark) -> str:
+    side = " db-now-right" if now.left < 15 else ""
+    return (
+        f'<span class="db-now{side}" style="left:{now.left:.3f}%">'
+        f"<span>{escape(t('いま {time}', time=now.at))}</span></span>"
+    )
+
+
+def _row_html(row: BandRow, *, with_text: bool, show_date: bool, large: bool = False) -> str:
     parts: list[str] = []
     if show_date:
         if row.label is not None:
@@ -237,10 +342,14 @@ def _row_html(row: BandRow, *, with_text: bool, show_date: bool) -> str:
         parts.append(f'<span class="db-date">{name}</span>')
 
     for sleep in row.sleeps:
-        text = format_duration(sleep.minutes)
+        text, prefix = format_duration(sleep.minutes), ""
+        if large:
+            longer = f"{t('睡眠')} {text}"
+            if _text_percent(longer) + _GAP <= sleep.width:
+                prefix = f'<span class="db-wide">{escape(t("睡眠"))} </span>'
         inner = ""
         if with_text and _text_percent(text) + _GAP <= sleep.width:
-            inner = f"<span>{escape(text)}</span>"
+            inner = f"<span>{prefix}{escape(text)}</span>"
         parts.append(
             f'<span class="db-sleep" style="left:{sleep.left:.3f}%;width:{sleep.width:.3f}%">'
             f"{inner}</span>"
@@ -250,23 +359,24 @@ def _row_html(row: BandRow, *, with_text: bool, show_date: bool) -> str:
         kind = "db-workout" if workout.width is not None else "db-workout db-fixed"
         parts.append(f'<span class="{kind}" style="left:{workout.left:.3f}%;{width}"></span>')
     for meal in row.meals:
-        kind = "db-meal db-dinner" if meal.is_dinner else "db-meal"
+        kind = "db-meal db-dinner" if meal.is_large else "db-meal"
         parts.append(f'<span class="{kind}" style="left:{meal.left:.3f}%"></span>')
 
-    if with_text:
+    if large:
+        parts += _labels_below(row)
+    elif with_text:
         occupied: list[_Interval] = [
             *((s.left, s.left + s.width) for s in row.sleeps),
             *(_meal_interval(m) for m in row.meals),
             *(_workout_interval(w) for w in row.workouts),
         ]
         for meal in row.meals:
-            if meal.is_dinner:
+            if meal.meal_type == MealType.DINNER:
                 parts.append(_label_html(_meal_interval(meal), f"{t('夕食')} {meal.at}", occupied))
         for workout in row.workouts:
-            text = t("運動")
-            if workout.minutes is not None:
-                text = f"{text} {t('{minutes}分', minutes=workout.minutes)}"
-            parts.append(_label_html(_workout_interval(workout), text, occupied))
+            parts.append(_label_html(_workout_interval(workout), _workout_text(workout), occupied))
+    if row.now is not None:
+        parts.append(_now_html(row.now))
 
     short = " db-short" if row.is_short_sleep else ""
     return f'<div class="db-row{short}">{"".join(parts)}</div>'
@@ -281,8 +391,9 @@ def _aria_label(rows: list[BandRow]) -> str:
     return t("18時から翌18時までの睡眠・食事・運動。睡眠時間: {days}", days=t("、").join(days))
 
 
-def build_band_html(rows: list[BandRow]) -> str:
-    """帯全体のHTML。行数が多いほど行を細くし、文字と日付を省く。"""
+def build_band_html(rows: list[BandRow], *, large: bool = False) -> str:
+    """帯全体のHTML。行数が多いほど行を細くし、文字と日付を省く。
+    `large`は1〜2行を大きく出すときに使う。"""
     size = "db-week" if len(rows) <= 14 else "db-month-view" if len(rows) <= 45 else "db-quarter"
     with_text = size == "db-week"
     ticks = "".join(
@@ -291,9 +402,13 @@ def build_band_html(rows: list[BandRow]) -> str:
         for i in range(9)
     )
     body = "".join(
-        _row_html(row, with_text=with_text, show_date=with_text or row.day.weekday() == 0)
+        _row_html(
+            row, with_text=with_text, show_date=with_text or row.day.weekday() == 0, large=large
+        )
         for row in rows
     )
+    if large:
+        size += " db-large"
     return (
         f'<div class="day-band {size}" role="img" aria-label="{escape(_aria_label(rows))}">'
         f'<div class="db-track">{ticks}<div class="db-rows">{body}</div></div></div>'
@@ -350,6 +465,20 @@ _CSS = """
 .db-row > .db-fixed { width: 18px; }
 .db-text { white-space: nowrap; }
 
+.db-large .db-row { height: 128px; }
+.db-large .db-row > .db-sleep { font-size: 16px; height: 38px; }
+.db-large .db-row > .db-meal { height: 18px; width: 18px; }
+.db-large .db-row > .db-dinner { height: 22px; width: 22px; }
+.db-large .db-row > .db-workout { height: 34px; }
+.db-large .db-row > .db-below { transform: translateX(-50%); }
+.db-large .db-row > .db-lane-0 { top: 88px; }
+.db-large .db-row > .db-lane-1 { top: 107px; }
+.db-row > .db-now { background: #ffffff; height: 100%; width: 3px; }
+.db-now > span {
+    font-weight: 700; position: absolute; right: 9px; top: 0; white-space: nowrap;
+}
+.db-now-right > span { left: 9px; right: auto; }
+
 .db-month-view .db-row { height: 14px; }
 .db-month-view .db-row > .db-sleep { height: 9px; }
 .db-month-view .db-row > .db-workout { height: 10px; border-width: 1px; border-radius: 2px; }
@@ -368,12 +497,16 @@ _CSS = """
 }
 @media (max-width: 640px) {
     .day-band { font-size: 12px; padding: 10px 24px 16px; }
-    .db-minor > span, .db-week .db-month { display: none; }
+    .db-minor > span, .db-week .db-month, .db-wide { display: none; }
+    .db-large .db-row > .db-sleep { font-size: 12px; }
     .db-minor { visibility: hidden; }
     .db-week .db-row { height: 52px; }
     /* 日付は印の上に置く。 */
     .db-week .db-row > span { top: 68%; }
     .db-week .db-row > .db-date { left: 0; top: 20%; }
+    .db-large .db-row { height: 108px; }
+    .db-large .db-row > .db-now { top: 50%; }
+    .db-now > span { bottom: 0; top: auto; }
     .db-month-view, .db-quarter { padding-left: 66px; }
     .db-month-view .db-date, .db-quarter .db-date { left: -58px; font-size: 11px; }
 }
@@ -381,8 +514,8 @@ _CSS = """
 """
 
 
-def render_day_band(rows: list[BandRow], *, key: str = "day-band") -> None:
+def render_day_band(rows: list[BandRow], *, key: str = "day-band", large: bool = False) -> None:
     """帯を画面幅いっぱいに描く。1ページに複数置くときは`key`を
     `day-band-...`の形で変える(CSSが`st-key-day-band`で始まるクラスを見るため)。"""
     with st.container(key=key):
-        st.html(_CSS + build_band_html(rows))
+        st.html(_CSS + build_band_html(rows, large=large))

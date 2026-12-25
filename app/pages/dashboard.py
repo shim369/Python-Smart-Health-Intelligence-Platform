@@ -1,7 +1,7 @@
 """ダッシュボードページ。
 
-睡眠・体調/食事/学習/PF開発・仕事/運動を、できるだけグラフのみで
-一覧できるようにする。表示期間は7日/30日/90日から選べる(デフォルトは
+昨夜の睡眠の文章、24時間の帯、健康スコアなどの要約を上に置き、その下に
+睡眠・体調/食事/学習/PF開発・仕事/運動のグラフを並べる。表示期間は7日/30日/90日から選べる(デフォルトは
 日々の状態把握という元来の用途に合わせ7日間。CSVインポート等でまとめて
 投入した過去のログを見たい場合は30日/90日に切り替える)。
 """
@@ -25,6 +25,14 @@ from components.dashboard_charts import (  # noqa: E402
     last_n_days,
     strength_max_weight_by_exercise,
 )
+from components.day_band import build_band_rows, format_duration, render_day_band  # noqa: E402
+from components.day_summary import (  # noqa: E402
+    build_headline,
+    build_score_html,
+    missing_note,
+    overall_text,
+    summarize_sleep,
+)
 from components.formatting import jst_date_of  # noqa: E402
 from i18n import t  # noqa: E402
 from services import (  # noqa: E402
@@ -32,6 +40,7 @@ from services import (  # noqa: E402
     get_health_service,
     get_learning_service,
     get_meal_service,
+    get_recommendation_service,
     get_sleep_service,
     get_task_service,
     get_weight_service,
@@ -49,7 +58,7 @@ from health_intelligence.domain.models import DailyTaskLog, WorkoutLog  # noqa: 
 auth_state = require_login()
 user_id = auth_state.require_user_id()
 
-st.title(":material/dashboard: " + t("ダッシュボード"))
+headline_area = st.container(key="page-headline")
 
 # 表示期間の切り替え。CSVインポート等でまとめて投入した過去のログは
 # 「直近7日間」の外に出てしまうことがあるため、7日/30日/90日から選べる
@@ -66,7 +75,8 @@ selected_period = st.radio(
 # 日付の区切りはJST基準(今日の手入力・CSVインポートと同じ規則)。
 # datetime.now(UTC).date()をそのまま使うとJST 0:00〜8:59の間だけ
 # 「今日」が1日ズレるため、jst_date_ofで変換してから使う。
-_DAYS = last_n_days(jst_date_of(datetime.now(UTC)), selected_period)
+_TODAY = jst_date_of(datetime.now(UTC))
+_DAYS = last_n_days(_TODAY, selected_period)
 
 prefetch(
     lambda: get_sleep_service().list_sleep_logs(user_id),
@@ -77,7 +87,67 @@ prefetch(
     lambda: get_daily_journal_service().list_task_logs_in_range(user_id, _DAYS[0], _DAYS[-1]),
     lambda: get_task_service().list_tasks(user_id),
     lambda: get_workout_service().list_workout_logs(user_id),
+    lambda: get_recommendation_service().get_recommendations(user_id),
+    lambda: get_daily_journal_service().list_plan(user_id, _TODAY),
 )
+sleep_logs = get_sleep_service().list_sleep_logs(user_id)
+meal_logs = get_meal_service().list_meal_logs(user_id)
+workout_logs = get_workout_service().list_workout_logs(user_id)
+all_tasks = get_task_service().list_tasks(user_id)
+task_by_id = {task.task_id: task for task in all_tasks}
+
+# ============================================================
+# 要約(見出しの文章・24時間の帯・健康スコア/睡眠/今日の計画)
+# ============================================================
+with headline_area:
+    headline = build_headline(_TODAY, sleep_logs=sleep_logs, meal_logs=meal_logs)
+    st.title(headline or t("昨夜の睡眠はまだ記録されていません。"))
+    if headline is None:
+        st.page_link("pages/today.py", label=t("「今日」ページで記録する"))
+
+band_rows = build_band_rows(
+    _DAYS, sleep_logs=sleep_logs, meal_logs=meal_logs, workout_logs=workout_logs
+)
+render_day_band(band_rows)
+
+summary_area = st.container(key="dashboard-summary")
+score_col, sleep_col, plan_col = summary_area.columns(3, gap="large")
+with score_col:
+    health_score = get_recommendation_service().get_recommendations(user_id).health_score
+    overall = overall_text(health_score)
+    if overall is None:
+        st.subheader(t("健康スコア"))
+        st.write(t("記録が足りないため、まだ計算できません。"))
+    else:
+        st.subheader(t("健康スコア {score}", score=overall))
+        st.html(build_score_html(health_score))
+        note = missing_note(health_score)
+        if note is not None:
+            st.write(note)
+    st.caption(
+        t("独自の指標で、医療診断ではありません。") + t("食事・睡眠・運動は直近7日、体重は直近30日")
+    )
+with sleep_col:
+    st.subheader(t("{days}日間の睡眠", days=selected_period))
+    period_sleep = summarize_sleep(band_rows)
+    if period_sleep is None:
+        st.write(t("まだ記録がありません。"))
+    else:
+        st.write(t("平均 {duration}", duration=format_duration(period_sleep.average_minutes)))
+        st.write(t("6時間未満の日: {n}日", n=period_sleep.short_days))
+        st.caption(t("記録のある{n}日から計算しています。", n=period_sleep.recorded_days))
+with plan_col:
+    st.subheader(t("今日の計画"))
+    planned = [
+        task_by_id[item.task_id].title
+        for item in get_daily_journal_service().list_plan(user_id, _TODAY)
+        if item.task_id in task_by_id
+    ]
+    for title in planned:
+        st.text(title)
+    if not planned:
+        st.write(t("まだ計画がありません。"))
+        st.page_link("pages/today.py", label=t("「今日」ページで計画する"))
 _DATE_LABELS = [d.strftime("%m/%d") for d in _DAYS]
 # 表示日数が多いほど日付ラベルが重なるため、その場合は斜めにする。
 _LABEL_ANGLE = 0 if selected_period <= 7 else -45
@@ -179,7 +249,6 @@ def _line_chart(
 # ============================================================
 st.subheader(t("睡眠・体調"))
 
-sleep_logs = get_sleep_service().list_sleep_logs(user_id)
 # 睡眠は起床した日に数える(24時間の帯、「AIに質問」と同じ決まり)。
 _bar_chart(
     group_sum_by_date(
@@ -267,7 +336,6 @@ st.divider()
 # ============================================================
 st.subheader(t("食事"))
 
-meal_logs = get_meal_service().list_meal_logs(user_id)
 _bar_chart(
     group_sum_by_date(meal_logs, lambda m: jst_date_of(m.consumed_at), lambda m: m.calories, _DAYS),
     y_title=t("カロリー(kcal)"),
@@ -320,8 +388,6 @@ task_logs_by_day: dict[date, list[DailyTaskLog]] = {d: [] for d in _DAYS}
 for log in task_logs_in_range:
     if log.journal_date in task_logs_by_day:
         task_logs_by_day[log.journal_date].append(log)
-all_tasks = get_task_service().list_tasks(user_id)
-task_by_id = {t.task_id: t for t in all_tasks}
 
 
 def _task_minutes_by_category(categories: set[GoalCategory]) -> list[float]:
@@ -387,8 +453,6 @@ st.divider()
 # 運動
 # ============================================================
 st.subheader(t("運動"))
-
-workout_logs = get_workout_service().list_workout_logs(user_id)
 
 
 def _workout_date(w: WorkoutLog) -> date:

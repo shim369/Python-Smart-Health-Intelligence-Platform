@@ -18,6 +18,7 @@ from components.insight_chat import (  # noqa: E402
     build_history,
     conversation_key,
     render_answer,
+    render_question,
 )
 from i18n import t  # noqa: E402
 from services import get_insight_agent  # noqa: E402
@@ -37,13 +38,11 @@ conversation.pending = None
 is_running = question is not None
 
 for index, turn in enumerate(conversation.turns):
-    with st.chat_message("user", avatar=":material/person:"):
-        st.markdown(turn.question)
-    with st.chat_message("assistant", avatar=":material/monitor_heart:"):
-        if turn.answer is None:
-            st.info(t("回答の生成が中断されました。もう一度質問してください。"))
-        else:
-            render_answer(turn.answer, key=str(index))
+    render_question(turn.question)
+    if turn.answer is None:
+        st.info(t("回答の生成が中断されました。もう一度質問してください。"))
+    else:
+        render_answer(turn.answer, key=str(index))
 
 submitted: str | None = None
 if not conversation.turns and not is_running:
@@ -59,7 +58,7 @@ if not conversation.turns and not is_running:
             submitted = example
 
 answer_area = st.container()
-st.caption(t("質問と、回答に必要な記録データが Google の Gemini API に送信されます"))
+st.markdown(t("質問と、回答に必要な記録データが Google の Gemini API に送信されます"))
 typed = st.chat_input(t("記録について質問する"), key="insight_input", disabled=is_running)
 submitted = submitted or (typed.strip() if typed else None)
 
@@ -68,12 +67,8 @@ if question is not None:
     current = Turn(question)
     conversation.turns.append(current)
     with answer_area:
-        with st.chat_message("user", avatar=":material/person:"):
-            st.markdown(question)
-        with (
-            st.chat_message("assistant", avatar=":material/monitor_heart:"),
-            st.spinner(t("記録を調べています...")),
-        ):
+        render_question(question)
+        with st.spinner(t("記録を調べています...")):
             current.answer = get_insight_agent().ask(
                 user_id, question, locale=auth_state.locale, history=history
             )

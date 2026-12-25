@@ -13,6 +13,7 @@ from health_intelligence.domain.enums import Locale
 from health_intelligence.insight_agent.loop import AgentAnswer
 from health_intelligence.insight_agent.prompts import DISCLAIMERS
 from health_intelligence.insight_agent.tools import charts
+from health_intelligence.insight_agent.tools.base import ToolExecution
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "app"))
 
@@ -21,6 +22,7 @@ from components.insight_chat import (  # noqa: E402
     Turn,
     build_chart,
     build_history,
+    comparison_band_rows,
     conversation_key,
 )
 
@@ -59,3 +61,52 @@ def test_logout_removes_every_conversation() -> None:
 )
 def test_every_chart_kind_is_drawable(chart: dict, mark: str) -> None:
     assert build_chart(chart).to_dict()["mark"]["type"] == mark
+
+
+def _comparison(metric: str = "sleep_duration_min", op: str = "<", **means: tuple) -> ToolExecution:
+    metrics = {
+        name: {"group_a": {"n": 21, "mean": a}, "group_b": {"n": 66, "mean": b}}
+        for name, (a, b) in means.items()
+    }
+    return ToolExecution(
+        name="compare_days",
+        arguments={},
+        ok=True,
+        content={
+            "ok": True,
+            "data": {
+                "condition": {"metric": metric, "op": op, "value": 360},
+                "n_group_a": 21,
+                "n_group_b": 66,
+                "metrics": metrics,
+            },
+        },
+        duration_ms=1.0,
+    )
+
+
+def test_comparison_band_uses_exactly_the_returned_means() -> None:
+    rows = comparison_band_rows(
+        _comparison(
+            sleep_duration_min=(330.0, 435.0),
+            sleep_bedtime_hour=(24.75, 23.5),
+            prev_day_last_meal_hour=(21.8, None),
+        )
+    )
+    assert rows is not None
+    short, others = rows
+    assert (short.label, others.label) == ("短かった日", "それ以外")
+    assert short.sleeps[0].minutes == 330 and others.sleeps[0].minutes == 435
+    assert short.sleeps[0].left == pytest.approx(6.75 / 24 * 100)
+    assert [m.at for m in short.meals] == ["21:48"]
+    assert others.meals == ()  # 平均が無い食事は補わない
+
+
+def test_comparison_band_is_skipped_unless_every_required_mean_exists() -> None:
+    both = {"sleep_duration_min": (330.0, 435.0), "sleep_bedtime_hour": (24.75, 23.5)}
+    assert comparison_band_rows(_comparison(**both)) is not None
+    assert comparison_band_rows(_comparison(op="==", **both)) is None
+    assert comparison_band_rows(_comparison(metric="late_meal", **both)) is None
+    assert comparison_band_rows(_comparison(sleep_duration_min=(330.0, 435.0))) is None
+    missing = both | {"sleep_bedtime_hour": (24.75, None)}
+    assert comparison_band_rows(_comparison(**missing)) is None

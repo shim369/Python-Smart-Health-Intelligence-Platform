@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 from uuid import UUID
 
 import altair as alt
 import pandas as pd
 import streamlit as st
+from components.day_band import BandRow, MealMark, SleepMark, render_day_band
 from i18n import current_locale, t
 
 from health_intelligence.auth.session_keys import INSIGHT_CHAT_KEY_PREFIX
@@ -138,10 +141,98 @@ def _render_comparison(finding: ComparisonFinding) -> None:
         st.caption(" / ".join(x for x in (means, row.strength_text, row.reliability_text) if x))
 
 
+# ============================================================
+# 2グループの平均を並べる帯
+# ============================================================
+_BAND_START_HOUR = 18
+_SHORT_OPS, _LONG_OPS = ("<", "<="), (">", ">=")
+
+
+def _band_position(hour: float) -> float:
+    """前日0時からの時間(23.5や24.5)を、18時から翌18時までの帯の位置(%)にする。"""
+    return (hour - _BAND_START_HOUR) / 24 * 100
+
+
+def _group_row(label: str, metrics: Mapping[str, Any], group: str) -> BandRow | None:
+    """1グループ分の行。就寝時刻か睡眠時間の平均が無ければNone(推測で補わない)。"""
+
+    def mean(name: str) -> float | None:
+        return metrics[name][group]["mean"] if name in metrics else None
+
+    bedtime, duration = mean("sleep_bedtime_hour"), mean("sleep_duration_min")
+    if bedtime is None or duration is None:
+        return None
+    left, width = _band_position(bedtime), duration / (24 * 60) * 100
+    if left < 0 or left + width > 100:
+        return None
+    meals: tuple[MealMark, ...] = ()
+    last_meal = mean("prev_day_last_meal_hour")
+    if last_meal is not None and 0 <= _band_position(last_meal) <= 100:
+        minutes = round(last_meal * 60)
+        at = f"{minutes // 60 % 24:02d}:{minutes % 60:02d}"
+        meals = (MealMark(left=_band_position(last_meal), meal_type=None, at=at),)
+    return BandRow(
+        day=date.min,  # 特定の日ではないため使わない(labelを出す)
+        label=label,
+        sleeps=(SleepMark(left=left, width=width, minutes=round(duration)),),
+        meals=meals,
+        sleep_minutes=round(duration),
+    )
+
+
+def comparison_band_rows(execution: ToolExecution) -> list[BandRow] | None:
+    """睡眠時間で日を2つに分けた`compare_days`の結果を、帯の2行にする。
+
+    使うのはツールが返した平均値だけ。両方のグループに必要な平均がそろわなければ
+    Noneを返し、通常のグラフに任せる。
+    """
+    if execution.name != "compare_days" or not execution.ok:
+        return None
+    data = execution.content["data"]
+    condition, metrics = data["condition"], data["metrics"]
+    if condition["metric"] != "sleep_duration_min":
+        return None
+    if condition["op"] in _SHORT_OPS:
+        label = t("短かった日")
+    elif condition["op"] in _LONG_OPS:
+        label = t("長かった日")
+    else:
+        return None
+    rows = [
+        _group_row(label, metrics, "group_a"),
+        _group_row(t("それ以外"), metrics, "group_b"),
+    ]
+    complete = [row for row in rows if row is not None]
+    return complete if len(complete) == 2 else None
+
+
+def _render_comparison_band(execution: ToolExecution, *, key: str) -> None:
+    rows = comparison_band_rows(execution)
+    if rows is None:
+        return
+    render_day_band(rows, key=f"day-band-{key}", large=True)
+    st.caption(
+        t(
+            "それぞれの日の平均です。{label}: {a}日 / それ以外: {b}日",
+            label=rows[0].label,
+            a=execution.content["data"]["n_group_a"],
+            b=execution.content["data"]["n_group_b"],
+        )
+    )
+
+
+def render_question(question: str) -> None:
+    """質問を見出しとして大きく出す。改行は、見出しが途中で切れないよう空白にする。"""
+    st.header(" ".join(question.split()))
+
+
 def render_answer(answer: AgentAnswer, *, key: str) -> None:
     """回答本文(注意書き込み)の下に、グラフ・所見・根拠を順に表示する。"""
     locale = current_locale().value
-    st.markdown(answer.text)
+    for i, execution in enumerate(answer.tool_trace):
+        _render_comparison_band(execution, key=f"{key}-{i}")
+    with st.container(key=f"insight-text-{key}"):
+        st.markdown(answer.text)
 
     charts = [c for execution in answer.tool_trace for c in execution.charts]
     for i, chart in enumerate(localize(charts, locale)):

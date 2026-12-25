@@ -1,7 +1,8 @@
 """「今日」ページ。
 
-1日分のP(計画)/D(実績)/C(振り返り)/A(改善)を1画面にまとめて記録する
-(requirements.md 4.4節・4.5節)。旧「ログ入力」ページにあった食事・運動・
+1日分のP(計画)/D(実績)/C(振り返り)/A(改善)を、4つのタブに分けて記録する
+(requirements.md 4.4節・4.5節)。見出しの下に、その日の24時間の帯を出す。
+旧「ログ入力」ページにあった食事・運動・
 睡眠・体重・体調・学習の各タブはこのページへ統合した。学習ログ
 (既存LearningLog)は新設計のGoal/Task方式とデータモデルとしては
 当面併存させるが、UI上は他ドメインと同様にD:実績の
@@ -29,6 +30,8 @@ import streamlit as st  # noqa: E402
 from auth_guard import require_login  # noqa: E402
 from components.daily_plan_form import resolve_initial_plan_task_ids  # noqa: E402
 from components.daily_task_log_form import nearest_duration_option  # noqa: E402
+from components.day_band import build_day_rows, render_day_band  # noqa: E402
+from components.day_summary import format_day_heading  # noqa: E402
 from components.formatting import (  # noqa: E402
     combine_jst_to_utc,
     format_datetime_jst,
@@ -82,6 +85,7 @@ from services import (  # noqa: E402
     get_workout_service,
     prefetch,
 )
+from streamlit.delta_generator import DeltaGenerator  # noqa: E402
 
 from health_intelligence.ai.errors import AIProviderError  # noqa: E402
 from health_intelligence.domain.enums import (  # noqa: E402
@@ -907,21 +911,30 @@ def _render_learning_new_record_section(
 # ============================================================
 # ページ本体
 # ============================================================
-st.title(":material/today: " + t("今日"))
+def _record_columns(name: str) -> list[DeltaGenerator]:
+    """左に入力フォーム、右にその日の記録一覧を並べる列(スマホでは縦に並ぶ)。"""
+    return st.container(key=f"record-{name}").columns([3, 2], gap="large")
+
+
+def _empty_list() -> None:
+    st.caption(t("まだ記録がありません。"))
+
 
 if "today_journal_date" not in st.session_state:
     st.session_state["today_journal_date"] = jst_today()
 
 journal_date: date = st.session_state["today_journal_date"]
-with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
-    st.markdown(f"### {journal_date.isoformat()}")
-    with st.container(horizontal=True, vertical_alignment="center"):
-        if st.button("◀", key="today_prev_date"):
-            st.session_state["today_journal_date"] -= timedelta(days=1)
-            st.rerun()
-        if st.button("▶", key="today_next_date"):
-            st.session_state["today_journal_date"] += timedelta(days=1)
-            st.rerun()
+with (
+    st.container(key="page-headline"),
+    st.container(horizontal=True, vertical_alignment="center"),
+):
+    st.title(format_day_heading(journal_date, jst_today()), width="content")
+    if st.button(t("前の日"), key="today_prev_date"):
+        st.session_state["today_journal_date"] -= timedelta(days=1)
+        st.rerun()
+    if st.button(t("次の日"), key="today_next_date"):
+        st.session_state["today_journal_date"] += timedelta(days=1)
+        st.rerun()
 date_suffix = journal_date.isoformat()
 yesterday = journal_date - timedelta(days=1)
 
@@ -963,6 +976,17 @@ learning_logs_today = [
     log for log in all_learning_logs if jst_date_of(log.started_at) == journal_date
 ]
 
+render_day_band(
+    build_day_rows(
+        journal_date,
+        sleep_logs=all_sleep_logs,
+        meal_logs=all_meal_logs,
+        workout_logs=all_workout_logs,
+        now=datetime.now(UTC),
+    ),
+    large=True,
+)
+
 pdca_status = compute_pdca_status(
     has_plan=bool(plan_items),
     do_section_counts={
@@ -977,18 +1001,33 @@ pdca_status = compute_pdca_status(
     has_reflection=bool(journal is not None and journal.reflection_memo),
     has_improvement=bool(journal is not None and journal.improvement_point),
 )
-st.caption(f"P:{pdca_status.plan}　D:{pdca_status.do}　C:{pdca_status.check}　A:{pdca_status.act}")
+# タブの前に置く要素の数が変わると、選択中のタブが先頭に戻ることがある。
+# 出たり消えたりする前日の一言は、常に置く入れ物の中に出す。
+with st.container(key="today-status"):
+    # タブ名に入れると、記録するたびにタブ名が変わって選択が外れるため、文で出す。
+    st.markdown(
+        t(
+            "計画は{plan}、実績は{do}、振り返りは{check}、明日変えることは{act}",
+            plan=pdca_status.plan,
+            do=pdca_status.do,
+            check=pdca_status.check,
+            act=pdca_status.act,
+        )
+    )
+    yesterday_journal = daily_journal_service.get_journal(user_id, yesterday)
+    if yesterday_journal is not None and yesterday_journal.improvement_point:
+        st.info(
+            t("前日に決めた「明日変えること」: {point}", point=yesterday_journal.improvement_point)
+        )
 
-yesterday_journal = daily_journal_service.get_journal(user_id, yesterday)
-if yesterday_journal is not None and yesterday_journal.improvement_point:
-    st.info(t("前日の改善点(A): {point}", point=yesterday_journal.improvement_point))
-
-st.divider()
+plan_tab, do_tab, check_tab, act_tab = st.tabs(
+    [t("計画"), t("実績"), t("振り返り"), t("明日変えること")], key="today-pdca-tabs"
+)
 
 # ------------------------------------------------------------
-# ▼ P: 今日の計画
+# P: 計画
 # ------------------------------------------------------------
-with st.expander(t("▼ P: 今日の計画"), expanded=True):
+with plan_tab, st.container(key="panel-today-plan"):
     all_tasks = task_service.list_tasks(user_id, include_archived=False)
     tasks_by_category: dict[GoalCategory, list[Task]] = {c: [] for c in GoalCategory}
     for task in all_tasks:
@@ -1002,7 +1041,7 @@ with st.expander(t("▼ P: 今日の計画"), expanded=True):
     )
     if copied_from_yesterday and yesterday_task_ids:
         st.caption(
-            t("前日の計画を初期表示しています。内容を確認し「Pを保存する」で確定してください。")
+            t("前日の計画を初期表示しています。内容を確認し「計画を保存する」で確定してください。")
         )
 
     category_labels = goal_category_labels()
@@ -1058,467 +1097,522 @@ with st.expander(t("▼ P: 今日の計画"), expanded=True):
                     )
                 )
                 st.success(
-                    t("タスクを追加しました。上の一覧から選択して「Pを保存する」してください。")
+                    t("タスクを追加しました。上の一覧から選択して「計画を保存する」してください。")
                 )
                 st.rerun()
 
-    if st.button(t("Pを保存する"), type="primary", key=f"today_plan_save_{date_suffix}"):
+    if st.button(t("計画を保存する"), type="primary", key=f"today_plan_save_{date_suffix}"):
         daily_journal_service.save_plan(user_id, journal_date, list(selected_task_ids))
-        st.success(t("Pを保存しました。"))
+        st.success(t("計画を保存しました。"))
         st.rerun()
 
-st.divider()
-
 # ------------------------------------------------------------
-# ▼ D: 実績
+# D: 実績
 # ------------------------------------------------------------
-do_panel = st.container(key="panel-today-do")
-do_panel.subheader(t("▼ D: 実績"))
+do_panel = do_tab.container(key="panel-today-do")
 sleep_condition_tab, meal_tab, task_log_tab, workout_tab, shopping_tab = do_panel.tabs(
     [t("睡眠・体調"), t("食事"), t("学習・PF開発・仕事"), t("運動"), t("買い物メモ")]
 )
 
 with sleep_condition_tab:
     st.markdown(f"**{t('睡眠')}**")
-    with st.form("today_sleep_form"):
-        bedtime_date = st.date_input(
-            t("就寝日"), value=journal_date, key="today_sleep_bedtime_date"
-        )
-        bedtime_time = st.time_input(t("就寝時刻"), key="today_sleep_bedtime_time")
-        wake_date = st.date_input(t("起床日"), value=journal_date, key="today_sleep_wake_date")
-        wake_time_value = st.time_input(t("起床時刻"), key="today_sleep_wake_time")
-        submitted_sleep = st.form_submit_button(t("睡眠記録を保存する"), type="primary")
+    sleep_form_col, sleep_list_col = _record_columns("sleep")
+    with sleep_form_col:
+        with st.form("today_sleep_form"):
+            bedtime_date = st.date_input(
+                t("就寝日"), value=journal_date, key="today_sleep_bedtime_date"
+            )
+            bedtime_time = st.time_input(t("就寝時刻"), key="today_sleep_bedtime_time")
+            wake_date = st.date_input(t("起床日"), value=journal_date, key="today_sleep_wake_date")
+            wake_time_value = st.time_input(t("起床時刻"), key="today_sleep_wake_time")
+            submitted_sleep = st.form_submit_button(t("睡眠記録を保存する"), type="primary")
 
-    if submitted_sleep:
-        bedtime = combine_jst_to_utc(bedtime_date, bedtime_time)
-        wake_time = combine_jst_to_utc(wake_date, wake_time_value)
-        if wake_time <= bedtime:
-            st.error(t("起床時刻は就寝時刻より後にしてください。"))
+        if submitted_sleep:
+            bedtime = combine_jst_to_utc(bedtime_date, bedtime_time)
+            wake_time = combine_jst_to_utc(wake_date, wake_time_value)
+            if wake_time <= bedtime:
+                st.error(t("起床時刻は就寝時刻より後にしてください。"))
+            else:
+                sleep_log = SleepLog(
+                    sleep_log_id=uuid4(), user_id=user_id, bedtime=bedtime, wake_time=wake_time
+                )
+                sleep_service.record_sleep_log(sleep_log)
+                st.success(
+                    t("睡眠記録({minutes}分)を保存しました。", minutes=sleep_log.duration_minutes)
+                )
+                st.rerun()
+
+    with sleep_list_col:
+        st.markdown(f"**{t('この日の記録')}**")
+        if sleep_logs_today:
+            sleep_table_event = st.dataframe(
+                pd.DataFrame(
+                    {
+                        t("就寝"): [format_datetime_jst(s.bedtime) for s in sleep_logs_today],
+                        t("起床"): [format_datetime_jst(s.wake_time) for s in sleep_logs_today],
+                        t("睡眠時間(分)"): [s.duration_minutes for s in sleep_logs_today],
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                on_select="rerun",
+                selection_mode="single-row",
+                key="today_sleep_table",
+            )
+            sleep_selected_rows = sleep_table_event.selection.rows
+            selected_sleep = (
+                sleep_logs_today[sleep_selected_rows[0]] if sleep_selected_rows else None
+            )
+            if (
+                st.button(
+                    t("編集する"),
+                    key="today_sleep_edit_open_button",
+                    disabled=selected_sleep is None,
+                )
+                and selected_sleep is not None
+            ):
+                _sleep_edit_dialog(selected_sleep)
         else:
-            sleep_log = SleepLog(
-                sleep_log_id=uuid4(), user_id=user_id, bedtime=bedtime, wake_time=wake_time
-            )
-            sleep_service.record_sleep_log(sleep_log)
-            st.success(
-                t("睡眠記録({minutes}分)を保存しました。", minutes=sleep_log.duration_minutes)
-            )
-            st.rerun()
-
-    if sleep_logs_today:
-        sleep_table_event = st.dataframe(
-            pd.DataFrame(
-                {
-                    t("就寝"): [format_datetime_jst(s.bedtime) for s in sleep_logs_today],
-                    t("起床"): [format_datetime_jst(s.wake_time) for s in sleep_logs_today],
-                    t("睡眠時間(分)"): [s.duration_minutes for s in sleep_logs_today],
-                }
-            ),
-            hide_index=True,
-            width="stretch",
-            on_select="rerun",
-            selection_mode="single-row",
-            key="today_sleep_table",
-        )
-        sleep_selected_rows = sleep_table_event.selection.rows
-        selected_sleep = sleep_logs_today[sleep_selected_rows[0]] if sleep_selected_rows else None
-        if (
-            st.button(
-                t("編集する"), key="today_sleep_edit_open_button", disabled=selected_sleep is None
-            )
-            and selected_sleep is not None
-        ):
-            _sleep_edit_dialog(selected_sleep)
+            _empty_list()
 
     st.divider()
     st.markdown(f"**{t('体重')}**")
-    with st.form("today_weight_form"):
-        weight_date = st.date_input(t("日付"), value=journal_date, key="today_weight_date")
-        weight_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_weight_time")
-        weight_kg = st.number_input(t("体重(kg)"), min_value=0.0, step=0.1)
-        submitted_weight = st.form_submit_button(t("体重記録を保存する"), type="primary")
+    weight_form_col, weight_list_col = _record_columns("weight")
+    with weight_form_col:
+        with st.form("today_weight_form"):
+            weight_date = st.date_input(t("日付"), value=journal_date, key="today_weight_date")
+            weight_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_weight_time")
+            weight_kg = st.number_input(t("体重(kg)"), min_value=0.0, step=0.1)
+            submitted_weight = st.form_submit_button(t("体重記録を保存する"), type="primary")
 
-    if submitted_weight:
-        weight_log = WeightLog(
-            weight_log_id=uuid4(),
-            user_id=user_id,
-            recorded_at=combine_jst_to_utc(weight_date, weight_time),
-            weight_kg=weight_kg,
-        )
-        weight_service.record_weight_log(weight_log)
-        st.success(t("体重記録を保存しました。"))
-        st.rerun()
-
-    if weight_logs_today:
-        weight_table_event = st.dataframe(
-            pd.DataFrame(
-                {
-                    t("日時"): [format_datetime_jst(w.recorded_at) for w in weight_logs_today],
-                    t("体重(kg)"): [w.weight_kg for w in weight_logs_today],
-                }
-            ),
-            hide_index=True,
-            width="stretch",
-            on_select="rerun",
-            selection_mode="single-row",
-            key="today_weight_table",
-        )
-        weight_selected_rows = weight_table_event.selection.rows
-        selected_weight = (
-            weight_logs_today[weight_selected_rows[0]] if weight_selected_rows else None
-        )
-        if (
-            st.button(
-                t("編集する"), key="today_weight_edit_open_button", disabled=selected_weight is None
+        if submitted_weight:
+            weight_log = WeightLog(
+                weight_log_id=uuid4(),
+                user_id=user_id,
+                recorded_at=combine_jst_to_utc(weight_date, weight_time),
+                weight_kg=weight_kg,
             )
-            and selected_weight is not None
-        ):
-            _weight_edit_dialog(selected_weight)
+            weight_service.record_weight_log(weight_log)
+            st.success(t("体重記録を保存しました。"))
+            st.rerun()
+
+    with weight_list_col:
+        st.markdown(f"**{t('この日の記録')}**")
+        if weight_logs_today:
+            weight_table_event = st.dataframe(
+                pd.DataFrame(
+                    {
+                        t("日時"): [format_datetime_jst(w.recorded_at) for w in weight_logs_today],
+                        t("体重(kg)"): [w.weight_kg for w in weight_logs_today],
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                on_select="rerun",
+                selection_mode="single-row",
+                key="today_weight_table",
+            )
+            weight_selected_rows = weight_table_event.selection.rows
+            selected_weight = (
+                weight_logs_today[weight_selected_rows[0]] if weight_selected_rows else None
+            )
+            if (
+                st.button(
+                    t("編集する"),
+                    key="today_weight_edit_open_button",
+                    disabled=selected_weight is None,
+                )
+                and selected_weight is not None
+            ):
+                _weight_edit_dialog(selected_weight)
+        else:
+            _empty_list()
 
     st.divider()
     st.markdown(f"**{t('体調(5軸)')}**")
-    with st.form("today_health_form"):
-        health_date = st.date_input(t("日付"), value=journal_date, key="today_health_date")
-        health_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_health_time")
-        axes = _condition_axis_sliders(key_prefix="today_health_new", initial=None)
-        symptoms_text = st.text_input(
-            t("症状(カンマ区切り、任意)"), placeholder=t("例: 頭痛, 倦怠感")
-        )
-        health_memo = st.text_input(t("メモ(任意)"), key="today_health_memo")
-        submitted_health = st.form_submit_button(t("体調記録を保存する"), type="primary")
-
-    if submitted_health:
-        symptoms = [s.strip() for s in symptoms_text.split(",") if s.strip()]
-        health_log = HealthLog(
-            health_log_id=uuid4(),
-            user_id=user_id,
-            recorded_at=combine_jst_to_utc(health_date, health_time),
-            symptoms=symptoms,
-            memo=health_memo or None,
-            **axes,
-        )
-        health_service.record_health_log(health_log)
-        st.success(t("体調記録を保存しました。"))
-        st.rerun()
-
-    if health_logs_today:
-        health_table_event = st.dataframe(
-            pd.DataFrame(
-                {
-                    t("日時"): [format_datetime_jst(h.recorded_at) for h in health_logs_today],
-                    t("総合"): [h.condition_score for h in health_logs_today],
-                    t("朝"): [h.morning_condition for h in health_logs_today],
-                    t("夜"): [h.evening_condition for h in health_logs_today],
-                    t("メンタル"): [h.mental_score for h in health_logs_today],
-                    t("疲労"): [h.fatigue_score for h in health_logs_today],
-                    t("ストレス"): [h.stress_score for h in health_logs_today],
-                }
-            ),
-            hide_index=True,
-            width="stretch",
-            on_select="rerun",
-            selection_mode="single-row",
-            key="today_health_table",
-        )
-        health_selected_rows = health_table_event.selection.rows
-        selected_health = (
-            health_logs_today[health_selected_rows[0]] if health_selected_rows else None
-        )
-        if (
-            st.button(
-                t("編集する"), key="today_health_edit_open_button", disabled=selected_health is None
+    health_form_col, health_list_col = _record_columns("health")
+    with health_form_col:
+        with st.form("today_health_form"):
+            health_date = st.date_input(t("日付"), value=journal_date, key="today_health_date")
+            health_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_health_time")
+            axes = _condition_axis_sliders(key_prefix="today_health_new", initial=None)
+            symptoms_text = st.text_input(
+                t("症状(カンマ区切り、任意)"), placeholder=t("例: 頭痛, 倦怠感")
             )
-            and selected_health is not None
-        ):
-            _health_edit_dialog(selected_health)
+            health_memo = st.text_input(t("メモ(任意)"), key="today_health_memo")
+            submitted_health = st.form_submit_button(t("体調記録を保存する"), type="primary")
 
-with meal_tab:
-    last_meal = most_recent_meal(all_meal_logs)
-    meal_templates = frequent_meal_templates(all_meal_logs)
-
-    quick_meal_col1, quick_meal_col2 = st.columns(2)
-    with quick_meal_col1:
-        if st.button(
-            t("前回と同じ内容を入力"),
-            key="today_meal_repeat_button",
-            disabled=last_meal is None,
-            width="stretch",
-        ):
-            assert last_meal is not None
-            st.session_state["today_meal_type_input"] = last_meal.meal_type
-            st.session_state["today_meal_calories_input"] = last_meal.calories
-            st.session_state["today_meal_protein_input"] = last_meal.protein_g
-            st.session_state["today_meal_fat_input"] = last_meal.fat_g
-            st.session_state["today_meal_carb_input"] = last_meal.carbohydrate_g
-            st.session_state["today_meal_memo"] = last_meal.memo or ""
+        if submitted_health:
+            symptoms = [s.strip() for s in symptoms_text.split(",") if s.strip()]
+            health_log = HealthLog(
+                health_log_id=uuid4(),
+                user_id=user_id,
+                recorded_at=combine_jst_to_utc(health_date, health_time),
+                symptoms=symptoms,
+                memo=health_memo or None,
+                **axes,
+            )
+            health_service.record_health_log(health_log)
+            st.success(t("体調記録を保存しました。"))
             st.rerun()
-    with quick_meal_col2:
-        if meal_templates:
-            selected_meal_template = st.selectbox(
-                t("よく使う食事"),
-                options=meal_templates,
-                format_func=lambda mt: t("{memo}({count}回)", memo=mt.memo, count=mt.usage_count),
-                key="today_meal_template_select",
-                label_visibility="collapsed",
+
+    with health_list_col:
+        st.markdown(f"**{t('この日の記録')}**")
+        if health_logs_today:
+            health_table_event = st.dataframe(
+                pd.DataFrame(
+                    {
+                        t("日時"): [format_datetime_jst(h.recorded_at) for h in health_logs_today],
+                        t("総合"): [h.condition_score for h in health_logs_today],
+                        t("朝"): [h.morning_condition for h in health_logs_today],
+                        t("夜"): [h.evening_condition for h in health_logs_today],
+                        t("メンタル"): [h.mental_score for h in health_logs_today],
+                        t("疲労"): [h.fatigue_score for h in health_logs_today],
+                        t("ストレス"): [h.stress_score for h in health_logs_today],
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                on_select="rerun",
+                selection_mode="single-row",
+                key="today_health_table",
+            )
+            health_selected_rows = health_table_event.selection.rows
+            selected_health = (
+                health_logs_today[health_selected_rows[0]] if health_selected_rows else None
             )
             if (
-                st.button(t("選んだ食事を入力"), key="today_meal_template_apply_button")
-                and selected_meal_template is not None
+                st.button(
+                    t("編集する"),
+                    key="today_health_edit_open_button",
+                    disabled=selected_health is None,
+                )
+                and selected_health is not None
             ):
-                st.session_state["today_meal_type_input"] = selected_meal_template.meal_type
-                st.session_state["today_meal_calories_input"] = selected_meal_template.calories
-                st.session_state["today_meal_protein_input"] = selected_meal_template.protein_g
-                st.session_state["today_meal_fat_input"] = selected_meal_template.fat_g
-                st.session_state["today_meal_carb_input"] = selected_meal_template.carbohydrate_g
-                st.session_state["today_meal_memo"] = selected_meal_template.memo
+                _health_edit_dialog(selected_health)
+        else:
+            _empty_list()
+
+with meal_tab:
+    meal_form_col, meal_list_col = _record_columns("meal")
+    with meal_form_col:
+        last_meal = most_recent_meal(all_meal_logs)
+        meal_templates = frequent_meal_templates(all_meal_logs)
+
+        quick_meal_col1, quick_meal_col2 = st.columns(2)
+        with quick_meal_col1:
+            if st.button(
+                t("前回と同じ内容を入力"),
+                key="today_meal_repeat_button",
+                disabled=last_meal is None,
+                width="stretch",
+            ):
+                assert last_meal is not None
+                st.session_state["today_meal_type_input"] = last_meal.meal_type
+                st.session_state["today_meal_calories_input"] = last_meal.calories
+                st.session_state["today_meal_protein_input"] = last_meal.protein_g
+                st.session_state["today_meal_fat_input"] = last_meal.fat_g
+                st.session_state["today_meal_carb_input"] = last_meal.carbohydrate_g
+                st.session_state["today_meal_memo"] = last_meal.memo or ""
                 st.rerun()
-        else:
-            st.caption(t("よく使う食事はまだありません(メモ付きで記録すると候補に出ます)。"))
-
-    st.caption(
-        t(
-            "食べたものを文章で入力すると、AIがカロリー・PFCを推定してフォームに"
-            "反映します(あくまで目安です。記録前に下記フォームで確認・修正してください)。"
-        )
-    )
-    meal_description = st.text_input(
-        t("食べたもの"),
-        placeholder=t("例: 納豆1パック、ご飯茶碗1杯"),
-        key="today_meal_description",
-    )
-    if st.button(t("AIで栄養を推定"), key="today_meal_estimate_button"):
-        if not meal_description.strip():
-            st.warning(t("食べたものを入力してください。"))
-        else:
-            with st.spinner(t("栄養を推定しています...")):
-                try:
-                    estimated = meal_service.estimate_nutrition(meal_description)
-                except AIProviderError as e:
-                    st.error(t("栄養推定に失敗しました: {error}", error=e))
-                else:
-                    st.session_state["today_meal_calories_input"] = estimated.calories
-                    st.session_state["today_meal_protein_input"] = estimated.protein_g
-                    st.session_state["today_meal_fat_input"] = estimated.fat_g
-                    st.session_state["today_meal_carb_input"] = estimated.carbohydrate_g
-                    st.success(
-                        t(
-                            "推定結果を下記フォームに反映しました。"
-                            "必要に応じて修正してから記録してください。"
-                        )
+        with quick_meal_col2:
+            if meal_templates:
+                selected_meal_template = st.selectbox(
+                    t("よく使う食事"),
+                    options=meal_templates,
+                    format_func=lambda mt: t(
+                        "{memo}({count}回)", memo=mt.memo, count=mt.usage_count
+                    ),
+                    key="today_meal_template_select",
+                    label_visibility="collapsed",
+                )
+                if (
+                    st.button(t("選んだ食事を入力"), key="today_meal_template_apply_button")
+                    and selected_meal_template is not None
+                ):
+                    st.session_state["today_meal_type_input"] = selected_meal_template.meal_type
+                    st.session_state["today_meal_calories_input"] = selected_meal_template.calories
+                    st.session_state["today_meal_protein_input"] = selected_meal_template.protein_g
+                    st.session_state["today_meal_fat_input"] = selected_meal_template.fat_g
+                    st.session_state["today_meal_carb_input"] = (
+                        selected_meal_template.carbohydrate_g
                     )
+                    st.session_state["today_meal_memo"] = selected_meal_template.memo
                     st.rerun()
+            else:
+                st.caption(t("よく使う食事はまだありません(メモ付きで記録すると候補に出ます)。"))
 
-    with st.form("today_meal_form"):
-        meal_date = st.date_input(t("日付"), value=journal_date, key="today_meal_date")
-        meal_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_meal_time")
-        meal_type = st.selectbox(
-            t("食事区分"),
-            options=list(MealType),
-            format_func=lambda m: m.value,
-            key="today_meal_type_input",
-        )
-        calories = st.number_input(
-            t("カロリー(kcal)"), min_value=0.0, step=10.0, key="today_meal_calories_input"
-        )
-        protein_g = st.number_input(
-            t("タンパク質(g)"), min_value=0.0, step=1.0, key="today_meal_protein_input"
-        )
-        fat_g = st.number_input(t("脂質(g)"), min_value=0.0, step=1.0, key="today_meal_fat_input")
-        carbohydrate_g = st.number_input(
-            t("炭水化物(g)"), min_value=0.0, step=1.0, key="today_meal_carb_input"
-        )
-        memo = st.text_input(t("メモ(任意)"), key="today_meal_memo")
-        submitted_meal = st.form_submit_button(t("食事記録を保存する"), type="primary")
-
-    if submitted_meal:
-        meal_log = MealLog(
-            meal_log_id=uuid4(),
-            user_id=user_id,
-            consumed_at=combine_jst_to_utc(meal_date, meal_time),
-            meal_type=meal_type,
-            calories=calories,
-            protein_g=protein_g,
-            fat_g=fat_g,
-            carbohydrate_g=carbohydrate_g,
-            memo=memo or None,
-        )
-        meal_service.record_meal_log(meal_log)
-        for key in (
-            "today_meal_description",
-            "today_meal_type_input",
-            "today_meal_calories_input",
-            "today_meal_protein_input",
-            "today_meal_fat_input",
-            "today_meal_carb_input",
-            "today_meal_memo",
-        ):
-            st.session_state.pop(key, None)
-        st.success(t("食事記録を保存しました。"))
-        st.rerun()
-
-    if meal_logs_today:
-        meal_table_event = st.dataframe(
-            pd.DataFrame(
-                {
-                    t("日時"): [format_datetime_jst(m.consumed_at) for m in meal_logs_today],
-                    t("区分"): [m.meal_type.value for m in meal_logs_today],
-                    "kcal": [m.calories for m in meal_logs_today],
-                    "P(g)": [m.protein_g for m in meal_logs_today],
-                    "F(g)": [m.fat_g for m in meal_logs_today],
-                    "C(g)": [m.carbohydrate_g for m in meal_logs_today],
-                }
-            ),
-            hide_index=True,
-            width="stretch",
-            on_select="rerun",
-            selection_mode="single-row",
-            key="today_meal_table",
-        )
-        meal_selected_rows = meal_table_event.selection.rows
-        selected_meal = meal_logs_today[meal_selected_rows[0]] if meal_selected_rows else None
-        if (
-            st.button(
-                t("編集する"), key="today_meal_edit_open_button", disabled=selected_meal is None
+        st.caption(
+            t(
+                "食べたものを文章で入力すると、AIがカロリー・PFCを推定してフォームに"
+                "反映します(あくまで目安です。記録前に下記フォームで確認・修正してください)。"
             )
-            and selected_meal is not None
-        ):
-            _meal_edit_dialog(selected_meal)
+        )
+        meal_description = st.text_input(
+            t("食べたもの"),
+            placeholder=t("例: 納豆1パック、ご飯茶碗1杯"),
+            key="today_meal_description",
+        )
+        if st.button(t("AIで栄養を推定"), key="today_meal_estimate_button"):
+            if not meal_description.strip():
+                st.warning(t("食べたものを入力してください。"))
+            else:
+                with st.spinner(t("栄養を推定しています...")):
+                    try:
+                        estimated = meal_service.estimate_nutrition(meal_description)
+                    except AIProviderError as e:
+                        st.error(t("栄養推定に失敗しました: {error}", error=e))
+                    else:
+                        st.session_state["today_meal_calories_input"] = estimated.calories
+                        st.session_state["today_meal_protein_input"] = estimated.protein_g
+                        st.session_state["today_meal_fat_input"] = estimated.fat_g
+                        st.session_state["today_meal_carb_input"] = estimated.carbohydrate_g
+                        st.success(
+                            t(
+                                "推定結果を下記フォームに反映しました。"
+                                "必要に応じて修正してから記録してください。"
+                            )
+                        )
+                        st.rerun()
+
+        with st.form("today_meal_form"):
+            meal_date = st.date_input(t("日付"), value=journal_date, key="today_meal_date")
+            meal_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_meal_time")
+            meal_type = st.selectbox(
+                t("食事区分"),
+                options=list(MealType),
+                format_func=lambda m: m.value,
+                key="today_meal_type_input",
+            )
+            calories = st.number_input(
+                t("カロリー(kcal)"), min_value=0.0, step=10.0, key="today_meal_calories_input"
+            )
+            protein_g = st.number_input(
+                t("タンパク質(g)"), min_value=0.0, step=1.0, key="today_meal_protein_input"
+            )
+            fat_g = st.number_input(
+                t("脂質(g)"), min_value=0.0, step=1.0, key="today_meal_fat_input"
+            )
+            carbohydrate_g = st.number_input(
+                t("炭水化物(g)"), min_value=0.0, step=1.0, key="today_meal_carb_input"
+            )
+            memo = st.text_input(t("メモ(任意)"), key="today_meal_memo")
+            submitted_meal = st.form_submit_button(t("食事記録を保存する"), type="primary")
+
+        if submitted_meal:
+            meal_log = MealLog(
+                meal_log_id=uuid4(),
+                user_id=user_id,
+                consumed_at=combine_jst_to_utc(meal_date, meal_time),
+                meal_type=meal_type,
+                calories=calories,
+                protein_g=protein_g,
+                fat_g=fat_g,
+                carbohydrate_g=carbohydrate_g,
+                memo=memo or None,
+            )
+            meal_service.record_meal_log(meal_log)
+            for key in (
+                "today_meal_description",
+                "today_meal_type_input",
+                "today_meal_calories_input",
+                "today_meal_protein_input",
+                "today_meal_fat_input",
+                "today_meal_carb_input",
+                "today_meal_memo",
+            ):
+                st.session_state.pop(key, None)
+            st.success(t("食事記録を保存しました。"))
+            st.rerun()
+
+    with meal_list_col:
+        st.markdown(f"**{t('この日の記録')}**")
+        if meal_logs_today:
+            meal_table_event = st.dataframe(
+                pd.DataFrame(
+                    {
+                        t("日時"): [format_datetime_jst(m.consumed_at) for m in meal_logs_today],
+                        t("区分"): [m.meal_type.value for m in meal_logs_today],
+                        "kcal": [m.calories for m in meal_logs_today],
+                        "P(g)": [m.protein_g for m in meal_logs_today],
+                        "F(g)": [m.fat_g for m in meal_logs_today],
+                        "C(g)": [m.carbohydrate_g for m in meal_logs_today],
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                on_select="rerun",
+                selection_mode="single-row",
+                key="today_meal_table",
+            )
+            meal_selected_rows = meal_table_event.selection.rows
+            selected_meal = meal_logs_today[meal_selected_rows[0]] if meal_selected_rows else None
+            if (
+                st.button(
+                    t("編集する"), key="today_meal_edit_open_button", disabled=selected_meal is None
+                )
+                and selected_meal is not None
+            ):
+                _meal_edit_dialog(selected_meal)
+        else:
+            _empty_list()
 
 with task_log_tab:
-    plan_task_ids = {item.task_id for item in plan_items}
-    count_tasks = [
-        ct
-        for ct in all_tasks
-        if ct.task_id in plan_task_ids and ct.log_type == TaskLogType.COUNT_AND_DURATION
-    ]
-    if not count_tasks:
-        st.caption(t("Pで「数量・時間を記録する」タスクを選ぶと、ここに実績入力欄が表示されます。"))
-    task_log_by_task_id = {log.task_id: log for log in task_logs_today}
-    duration_choices: list[int | None] = [None, *DURATION_OPTIONS]
-    for task in count_tasks:
-        existing_log = task_log_by_task_id.get(task.task_id)
-        st.markdown(f"**{task.title}**")
-        col1, col2, col3 = st.columns(3)
-        quantity = col1.number_input(
-            t("数量") + (f"({task.unit})" if task.unit else ""),
-            min_value=0.0,
-            step=1.0,
-            value=float(existing_log.quantity) if existing_log and existing_log.quantity else 0.0,
-            key=f"today_tasklog_qty_{task.task_id}_{date_suffix}",
-        )
-        default_duration = (
-            nearest_duration_option(existing_log.duration_minutes) if existing_log else None
-        )
-        duration = col2.selectbox(
-            t("時間"),
-            options=duration_choices,
-            index=duration_choices.index(default_duration)
-            if default_duration in duration_choices
-            else 0,
-            format_func=lambda v: t("未記録") if v is None else format_duration_option(v),
-            key=f"today_tasklog_dur_{task.task_id}_{date_suffix}",
-        )
-        memo = col3.text_input(
-            t("メモ(任意)"),
-            value=(existing_log.memo or "") if existing_log else "",
-            key=f"today_tasklog_memo_{task.task_id}_{date_suffix}",
-        )
-        if st.button(t("保存"), key=f"today_tasklog_save_{task.task_id}_{date_suffix}"):
-            daily_journal_service.save_task_log(
-                DailyTaskLog(
-                    daily_task_log_id=(existing_log.daily_task_log_id if existing_log else uuid4()),
-                    user_id=user_id,
-                    journal_date=journal_date,
-                    task_id=task.task_id,
-                    quantity=quantity or None,
-                    duration_minutes=duration,
-                    memo=memo or None,
+    learning_form_col, learning_list_col = _record_columns("learning")
+    with learning_form_col:
+        plan_task_ids = {item.task_id for item in plan_items}
+        count_tasks = [
+            ct
+            for ct in all_tasks
+            if ct.task_id in plan_task_ids and ct.log_type == TaskLogType.COUNT_AND_DURATION
+        ]
+        if not count_tasks:
+            st.caption(
+                t("計画で「数量・時間を記録する」タスクを選ぶと、ここに実績入力欄が表示されます。")
+            )
+        task_log_by_task_id = {log.task_id: log for log in task_logs_today}
+        duration_choices: list[int | None] = [None, *DURATION_OPTIONS]
+        for task in count_tasks:
+            existing_log = task_log_by_task_id.get(task.task_id)
+            st.markdown(f"**{task.title}**")
+            col1, col2, col3 = st.columns(3)
+            quantity = col1.number_input(
+                t("数量") + (f"({task.unit})" if task.unit else ""),
+                min_value=0.0,
+                step=1.0,
+                value=float(existing_log.quantity)
+                if existing_log and existing_log.quantity
+                else 0.0,
+                key=f"today_tasklog_qty_{task.task_id}_{date_suffix}",
+            )
+            default_duration = (
+                nearest_duration_option(existing_log.duration_minutes) if existing_log else None
+            )
+            duration = col2.selectbox(
+                t("時間"),
+                options=duration_choices,
+                index=duration_choices.index(default_duration)
+                if default_duration in duration_choices
+                else 0,
+                format_func=lambda v: t("未記録") if v is None else format_duration_option(v),
+                key=f"today_tasklog_dur_{task.task_id}_{date_suffix}",
+            )
+            memo = col3.text_input(
+                t("メモ(任意)"),
+                value=(existing_log.memo or "") if existing_log else "",
+                key=f"today_tasklog_memo_{task.task_id}_{date_suffix}",
+            )
+            if st.button(t("保存"), key=f"today_tasklog_save_{task.task_id}_{date_suffix}"):
+                daily_journal_service.save_task_log(
+                    DailyTaskLog(
+                        daily_task_log_id=(
+                            existing_log.daily_task_log_id if existing_log else uuid4()
+                        ),
+                        user_id=user_id,
+                        journal_date=journal_date,
+                        task_id=task.task_id,
+                        quantity=quantity or None,
+                        duration_minutes=duration,
+                        memo=memo or None,
+                    )
                 )
-            )
-            st.success(t("保存しました。"))
-            st.rerun()
-        st.divider()
+                st.success(t("保存しました。"))
+                st.rerun()
+            st.divider()
 
-    st.markdown(f"**{t('学習ログ(自由記述: 試験勉強・PF開発・調べ物・キャリア戦略)')}**")
-    _render_learning_new_record_section(all_learning_logs, journal_date)
+        st.markdown(f"**{t('学習ログ(自由記述: 試験勉強・PF開発・調べ物・キャリア戦略)')}**")
+        _render_learning_new_record_section(all_learning_logs, journal_date)
 
-    if not learning_logs_today:
-        st.info(t("まだ記録がありません。"))
-    else:
-        learning_table_event = st.dataframe(
-            pd.DataFrame(
-                {
-                    t("日時"): [format_datetime_jst(log.started_at) for log in learning_logs_today],
-                    t("カテゴリ"): [
-                        _LEARNING_CATEGORY_LABELS[log.category] for log in learning_logs_today
-                    ],
-                    t("場所"): [
-                        _LEARNING_LOCATION_LABELS[log.location] for log in learning_logs_today
-                    ],
-                    t("内容"): [
-                        log.content or (", ".join(log.keywords) or "-")
-                        for log in learning_logs_today
-                    ],
-                    t("時間(分)"): [
-                        log.duration_minutes if log.duration_minutes is not None else "-"
-                        for log in learning_logs_today
-                    ],
-                }
-            ),
-            hide_index=True,
-            width="stretch",
-            on_select="rerun",
-            selection_mode="single-row",
-            key="today_learning_table",
-        )
-        learning_selected_rows = learning_table_event.selection.rows
-        selected_learning = (
-            learning_logs_today[learning_selected_rows[0]] if learning_selected_rows else None
-        )
-        if (
-            st.button(
-                t("編集する"),
-                key="today_learning_edit_open_button",
-                disabled=selected_learning is None,
+    with learning_list_col:
+        st.markdown(f"**{t('この日の学習ログ')}**")
+        if learning_logs_today:
+            learning_table_event = st.dataframe(
+                pd.DataFrame(
+                    {
+                        t("日時"): [
+                            format_datetime_jst(log.started_at) for log in learning_logs_today
+                        ],
+                        t("カテゴリ"): [
+                            _LEARNING_CATEGORY_LABELS[log.category] for log in learning_logs_today
+                        ],
+                        t("場所"): [
+                            _LEARNING_LOCATION_LABELS[log.location] for log in learning_logs_today
+                        ],
+                        t("内容"): [
+                            log.content or (", ".join(log.keywords) or "-")
+                            for log in learning_logs_today
+                        ],
+                        t("時間(分)"): [
+                            log.duration_minutes if log.duration_minutes is not None else "-"
+                            for log in learning_logs_today
+                        ],
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                on_select="rerun",
+                selection_mode="single-row",
+                key="today_learning_table",
             )
-            and selected_learning is not None
-        ):
-            _learning_edit_dialog(selected_learning)
+            learning_selected_rows = learning_table_event.selection.rows
+            selected_learning = (
+                learning_logs_today[learning_selected_rows[0]] if learning_selected_rows else None
+            )
+            if (
+                st.button(
+                    t("編集する"),
+                    key="today_learning_edit_open_button",
+                    disabled=selected_learning is None,
+                )
+                and selected_learning is not None
+            ):
+                _learning_edit_dialog(selected_learning)
+        else:
+            _empty_list()
 
 
 with workout_tab:
-    _render_workout_new_record_section(all_workout_logs, journal_date)
+    workout_form_col, workout_list_col = _record_columns("workout")
+    with workout_form_col:
+        _render_workout_new_record_section(all_workout_logs, journal_date)
 
-    if workout_logs_today:
-        workout_table_event = st.dataframe(
-            pd.DataFrame(
-                {
-                    t("日時"): [format_datetime_jst(w.performed_at) for w in workout_logs_today],
-                    t("種目数"): [len(w.exercises) for w in workout_logs_today],
-                    t("種目"): [
-                        " / ".join(format_exercise_line(e) for e in w.exercises)
-                        for w in workout_logs_today
-                    ],
-                }
-            ),
-            hide_index=True,
-            width="stretch",
-            on_select="rerun",
-            selection_mode="single-row",
-            key="today_workout_table",
-        )
-        workout_selected_rows = workout_table_event.selection.rows
-        selected_workout = (
-            workout_logs_today[workout_selected_rows[0]] if workout_selected_rows else None
-        )
-        if (
-            st.button(
-                t("編集する"),
-                key="today_workout_edit_open_button",
-                disabled=selected_workout is None,
+    with workout_list_col:
+        st.markdown(f"**{t('この日の記録')}**")
+        if workout_logs_today:
+            workout_table_event = st.dataframe(
+                pd.DataFrame(
+                    {
+                        t("日時"): [
+                            format_datetime_jst(w.performed_at) for w in workout_logs_today
+                        ],
+                        t("種目数"): [len(w.exercises) for w in workout_logs_today],
+                        t("種目"): [
+                            " / ".join(format_exercise_line(e) for e in w.exercises)
+                            for w in workout_logs_today
+                        ],
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+                on_select="rerun",
+                selection_mode="single-row",
+                key="today_workout_table",
             )
-            and selected_workout is not None
-        ):
-            _workout_edit_dialog(selected_workout)
+            workout_selected_rows = workout_table_event.selection.rows
+            selected_workout = (
+                workout_logs_today[workout_selected_rows[0]] if workout_selected_rows else None
+            )
+            if (
+                st.button(
+                    t("編集する"),
+                    key="today_workout_edit_open_button",
+                    disabled=selected_workout is None,
+                )
+                and selected_workout is not None
+            ):
+                _workout_edit_dialog(selected_workout)
+        else:
+            _empty_list()
 
 with shopping_tab:
     shopping_draft = daily_journal_service.get_or_create_draft(user_id, journal_date)
@@ -1570,26 +1664,24 @@ with shopping_tab:
         st.success(t("保存しました。"))
         st.rerun()
 
-st.divider()
-
 # ------------------------------------------------------------
-# ▼ C: 振り返り
+# C: 振り返り
 # ------------------------------------------------------------
-with st.expander(t("▼ C: 振り返り"), expanded=True):
+with check_tab, st.container(key="panel-today-check"):
     c_draft = daily_journal_service.get_or_create_draft(user_id, journal_date)
     reflection_memo = st.text_area(
         t("振り返り"), value=c_draft.reflection_memo or "", key=f"today_reflection_{date_suffix}"
     )
-    if st.button(t("Cを保存する"), type="primary", key=f"today_c_save_{date_suffix}"):
+    if st.button(t("振り返りを保存する"), type="primary", key=f"today_c_save_{date_suffix}"):
         latest = daily_journal_service.get_or_create_draft(user_id, journal_date)
         daily_journal_service.save_journal(replace(latest, reflection_memo=reflection_memo or None))
         st.success(t("保存しました。"))
         st.rerun()
 
 # ------------------------------------------------------------
-# ▼ A: 明日変えること
+# A: 明日変えること
 # ------------------------------------------------------------
-with st.expander(t("▼ A: 明日変えること"), expanded=True):
+with act_tab, st.container(key="panel-today-act"):
     a_draft = daily_journal_service.get_or_create_draft(user_id, journal_date)
     improvement_point = st.text_input(
         t("改善すること(1つ)"),
@@ -1606,7 +1698,7 @@ with st.expander(t("▼ A: 明日変えること"), expanded=True):
         value=a_draft.study_prep_note or "",
         key=f"today_study_prep_{date_suffix}",
     )
-    if st.button(t("Aを保存する"), type="primary", key=f"today_a_save_{date_suffix}"):
+    if st.button(t("明日変えることを保存する"), type="primary", key=f"today_a_save_{date_suffix}"):
         latest = daily_journal_service.get_or_create_draft(user_id, journal_date)
         daily_journal_service.save_journal(
             replace(

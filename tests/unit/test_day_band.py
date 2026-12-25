@@ -18,6 +18,7 @@ from components.day_band import (  # noqa: E402
     WorkoutMark,
     build_band_html,
     build_band_rows,
+    build_day_rows,
     place_label,
 )
 
@@ -193,7 +194,7 @@ def test_rows_get_denser_and_drop_text_for_long_periods() -> None:
                 BandRow(
                     day=DAY - timedelta(days=n - 1 - i),
                     sleeps=(SleepMark(left=20, width=30, minutes=430),),
-                    meals=(MealMark(left=5, is_dinner=True, at="19:12"),),
+                    meals=(MealMark(left=5, meal_type=MealType.DINNER, at="19:12"),),
                     sleep_minutes=430,
                 )
                 for i in range(n)
@@ -209,3 +210,50 @@ def test_rows_get_denser_and_drop_text_for_long_periods() -> None:
         assert "<span>7時間10分" not in html
         assert html.count("db-date") == mondays
         assert html.count("7時間10分") == n  # 読み上げ用の文には毎日の時間が残る
+
+
+def _day_rows(now: datetime, *, sleeps=(), meals=(), workouts=()) -> list[BandRow]:
+    return build_day_rows(DAY, sleep_logs=sleeps, meal_logs=meals, workout_logs=workouts, now=now)
+
+
+def test_now_line_is_on_today_and_moves_to_tonight_after_18() -> None:
+    [today] = _day_rows(_jst(25, 17, 59))
+    assert today.now is not None and today.now.at == "17:59" and today.now.left > 99
+    today, tonight = _day_rows(_jst(25, 18))
+    assert today.now is None and tonight.label == "今夜"
+    assert tonight.now is not None and tonight.now.left == 0
+    # 別の日を見ているときは線を出さない。
+    [past] = _day_rows(_jst(27, 12))
+    assert past.now is None
+    [yesterday_of_now] = _day_rows(_jst(26, 1))
+    assert yesterday_of_now.now is None
+
+
+def test_evening_records_add_a_night_row_without_the_next_morning() -> None:
+    [_, night] = _day_rows(
+        _jst(27, 12),
+        sleeps=[_sleep(_jst(25, 23), _jst(26, 6)), _sleep(_jst(26, 13), _jst(26, 14))],
+        meals=[_meal(_jst(25, 19)), _meal(_jst(26, 7), MealType.BREAKFAST)],
+    )
+    assert night.label == "この日の夜"
+    assert [m.at for m in night.meals] == ["19:00"]
+    assert night.sleep_minutes == 420
+
+
+def test_large_band_names_every_mark_and_avoids_overlap() -> None:
+    rows = _day_rows(
+        _jst(25, 17, 14),
+        sleeps=[_sleep(_jst(25, 0), _jst(25, 7))],
+        meals=[
+            _meal(_jst(25, 12), MealType.LUNCH),
+            _meal(_jst(25, 12, 30), MealType.SNACK),
+            _meal(_jst(25, 13), MealType.SNACK),
+        ],
+        workouts=[_workout(_jst(25, 16), 30)],
+    )
+    html = build_band_html(rows, large=True)
+    assert '<span class="db-wide">睡眠 </span>7時間</span>' in html
+    for text in ("昼食 12:00", "間食 12:30", "運動 30分", "いま 17:14"):
+        assert f">{text}</span>" in html
+    assert "間食 13:00" not in html  # 2段とも埋まっているので省く(印は残る)
+    assert html.count('class="db-meal"') == 3

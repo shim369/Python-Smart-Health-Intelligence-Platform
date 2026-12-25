@@ -10,7 +10,7 @@ CSSはStreamlitが出力するHTMLの`data-testid`と、`key`から作られる`
 - ページの枠: stApp / stHeader / stMainBlockContainer / stBottom
 - 上部メニュー: stTopNavLink(スマホ幅ではstSidebarに切り替わる)
 - 明るい面: stExpander / stForm / stAlert / stDialog / stPopoverBody / st-key-*
-- 部品: stBaseButton-* / stTab / stMultiSelect / stChatMessage など
+- 部品: stBaseButton-* / stTab / stMultiSelect など
 
 見た目だけを変えるため、CSSが効かなくなっても機能には影響しない。
 """
@@ -84,12 +84,19 @@ _CSS = """
 /* ---- 文字 ---- */
 h1, h2, h3, h4,
 [data-testid="stMarkdownContainer"],
+[data-testid="stText"] span,
 [data-testid="stWidgetLabel"],
 [data-testid="stSpinner"] {
     color: var(--fg) !important;
 }
 h1 {
     font-size: clamp(22px, 4vw, 32px) !important;
+}
+h2 {
+    font-size: clamp(20px, 3.5vw, 28px) !important;
+}
+.st-key-dashboard-summary h3 {
+    font-size: 20px !important;
 }
 [data-testid="stCaptionContainer"],
 [data-testid="stCaptionContainer"] [data-testid="stMarkdownContainer"] {
@@ -98,6 +105,12 @@ h1 {
 }
 [data-testid="stMarkdownContainer"] a {
     color: var(--fg) !important;
+    text-decoration: underline;
+}
+[data-testid="stPageLink-NavLink"] {
+    padding: 0;
+}
+[data-testid="stPageLink-NavLink"] p {
     text-decoration: underline;
 }
 hr {
@@ -230,9 +243,23 @@ hr {
     border-color: var(--mark) !important;
 }
 
-/* ---- チャット ---- */
-[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
-    background: #2b3560;
+/* ---- AIの回答 ---- 1行が長くなりすぎないようにする。 */
+[class*="st-key-insight-text-"] {
+    max-width: 48rem;
+}
+
+/* ---- 今日: 左にフォーム、右に一覧 ---- 幅が狭いときは縦に並べる。 */
+@media (max-width: 1023px) {
+    [class*="st-key-record-"] > [data-testid="stLayoutWrapper"]
+        > [data-testid="stHorizontalBlock"] {
+        flex-direction: column;
+    }
+    [class*="st-key-record-"] > [data-testid="stLayoutWrapper"]
+        > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        flex: 1 1 auto;
+        min-width: 100%;
+        width: 100%;
+    }
 }
 
 /* ---- キーボード操作の枠 ---- */
@@ -251,6 +278,17 @@ summary:focus-visible,
 [role="tab"]:focus-visible {
     outline: 2px solid var(--mark) !important;
     outline-offset: 2px;
+}
+
+/* ---- 文章や日付の見出し ---- 右上の「設定」と重ならないようにする。 */
+.st-key-page-headline {
+    padding-right: 140px;
+}
+@media (max-width: 640px) {
+    .st-key-page-headline {
+        padding-right: 0;
+        padding-top: 3rem;
+    }
 }
 
 /* ---- 各ページの右上の「設定」 ----

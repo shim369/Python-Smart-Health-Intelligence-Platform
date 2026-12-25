@@ -438,7 +438,7 @@ flowchart LR
 
 Rule-based Recommendationは初期Recommendation Engineとして実装し、同時にML評価時のBaseline、MLが利用できない場合のFallbackとしても利用する。
 
-> `RecommendationService`は実装済みでDIコンテナ(`app/services.py`)にも登録されているが、現在のStreamlit UIのどのページからも呼び出されていない(週間グラフ中心のDashboardへ再設計した際にUI表示を外した)。UIへ再統合する場合は別途設計する。
+> `RecommendationService`はDIコンテナ(`app/services.py`)に登録されている。Health Scoreはダッシュボードに表示し、改善提案は「AIに質問」のツールとしてのみ使う。
 
 ### 11.2 ML Architecture
 

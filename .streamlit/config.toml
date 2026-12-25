@@ -14,6 +14,7 @@ secondaryBackgroundColor = "#ffffff"
 textColor = "#161d3a"
 borderColor = "#7f89b3"
 showWidgetBorder = true
+chartCategoricalColors = ["#4a5bb5", "#b8681a", "#a8436a", "#2f7f86", "#6b4a7e", "#5b6472"]
 font = "ZenKaku, sans-serif"
 
 [[theme.fontFaces]]

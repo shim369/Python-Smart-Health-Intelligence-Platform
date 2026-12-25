@@ -73,7 +73,15 @@ TRANSLATIONS: dict[str, str] = {
     # --- pages/login.py ---
     "このアプリは招待制です。": "This app is invite-only.",
     # --- components/day_band.py ---
+    "朝食": "Breakfast",
+    "昼食": "Lunch",
     "夕食": "Dinner",
+    "間食": "Snack",
+    "運動前の食事": "Pre-workout",
+    "最後の食事": "Last meal",
+    "いま {time}": "Now {time}",
+    "今夜": "Tonight",
+    "この日の夜": "That night",
     "記録なし": "no record",
     "{hour}時": "{hour}:00",
     "{hours}時間": "{hours}h",
@@ -314,9 +322,9 @@ TRANSLATIONS: dict[str, str] = {
     "{n}分": "{n} min",
     "{reps}回{weight_text} × {count}": "{reps} reps{weight_text} × {count}",
     # --- components/pdca_status.py ---
-    "済": "Done",
-    "一部": "Partial",
-    "未": "Not yet",
+    "記入済み": "done",
+    "途中": "in progress",
+    "未記入": "not filled in",
     # --- pages/today.py ---
     "日付": "Date",
     "時刻": "Time",
@@ -399,19 +407,17 @@ TRANSLATIONS: dict[str, str] = {
     "{keyword}({count}回)": "{keyword} ({count}x)",
     "選択したキーワードを追加する": "Add selected keywords",
     "よく使うキーワードはまだありません。": "No frequently used keywords yet.",
-    "前日の改善点(A): {point}": "Yesterday's improvement point (A): {point}",
-    "▼ P: 今日の計画": "▼ P: Today's plan",
-    "前日の計画を初期表示しています。内容を確認し「Pを保存する」で確定してください。": (
-        'Showing yesterday\'s plan by default. Review it and click "Save P" to confirm.'
+    "前日に決めた「明日変えること」: {point}": "What you decided to change, yesterday: {point}",
+    "前日の計画を初期表示しています。内容を確認し「計画を保存する」で確定してください。": (
+        'Showing yesterday\'s plan by default. Review it and click "Save plan" to confirm.'
     ),
     "{category}: まだタスクがありません。": "{category}: No tasks yet.",
     "+ その場でタスクを追加(イレギュラー対応)": "+ Add a task on the fly (ad hoc)",
-    "タスクを追加しました。上の一覧から選択して「Pを保存する」してください。": (
-        'Task added. Select it from the list above and click "Save P".'
+    "タスクを追加しました。上の一覧から選択して「計画を保存する」してください。": (
+        'Task added. Select it from the list above and click "Save plan".'
     ),
-    "Pを保存する": "Save P",
-    "Pを保存しました。": "P saved.",
-    "▼ D: 実績": "▼ D: Records",
+    "計画を保存する": "Save plan",
+    "計画を保存しました。": "Plan saved.",
     "睡眠記録({minutes}分)を保存しました。": "Saved sleep record ({minutes} min).",
     "睡眠記録を保存する": "Save sleep record",
     "編集する": "Edit",
@@ -446,8 +452,8 @@ TRANSLATIONS: dict[str, str] = {
     ): "Applied the estimate to the form below. Adjust it if needed before saving.",
     "食事記録を保存しました。": "Meal record saved.",
     "食事記録を保存する": "Save meal record",
-    "Pで「数量・時間を記録する」タスクを選ぶと、ここに実績入力欄が表示されます。": (
-        'Select a "log quantity & duration" task in P to see input fields here.'
+    "計画で「数量・時間を記録する」タスクを選ぶと、ここに実績入力欄が表示されます。": (
+        'Select a "log quantity & duration" task in the plan to see input fields here.'
     ),
     "数量": "Quantity",
     "未記録": "Not recorded",
@@ -465,14 +471,12 @@ TRANSLATIONS: dict[str, str] = {
     ),
     "買い物メモ": "Shopping memo",
     "買い物メモを保存する": "Save shopping memo",
-    "▼ C: 振り返り": "▼ C: Reflection",
     "振り返り": "Reflection",
-    "Cを保存する": "Save C",
-    "▼ A: 明日変えること": "▼ A: What to change tomorrow",
+    "振り返りを保存する": "Save reflection",
     "改善すること(1つ)": "One thing to improve",
     "料理・買い物メモ": "Cooking & shopping notes",
     "学習準備メモ": "Study prep notes",
-    "Aを保存する": "Save A",
+    "明日変えることを保存する": "Save changes for tomorrow",
     "AIに質問": "Ask AI",
     "食事・運動・睡眠の記録をもとに、質問に答えます。": (
         "Answers questions based on your meal, workout and sleep logs."
@@ -515,4 +519,46 @@ TRANSLATIONS: dict[str, str] = {
     "2つの指標の関係": "Relationship between two metrics",
     "健康スコア": "Health score",
     "改善提案": "Suggestions",
+    "昨夜の睡眠は{duration}。": "You slept {duration} last night.",
+    "夕食から寝るまでが、{duration}でした。": "Dinner was {duration} before bed.",
+    "最後の食事から寝るまでが、{duration}でした。": "Your last meal was {duration} before bed.",
+    "昨夜の睡眠はまだ記録されていません。": "Last night's sleep hasn't been recorded yet.",
+    "「今日」ページで記録する": "Record it on the Today page",
+    "「今日」ページで計画する": "Plan on the Today page",
+    "健康スコア {score}": "Health score {score}",
+    "記録が足りないため、まだ計算できません。": "Not enough records to calculate it yet.",
+    "独自の指標で、医療診断ではありません。": "This app's own score, not a medical diagnosis. ",
+    "{domains}は記録が足りないため、仮に50点として総合に入れています。": (
+        "Not enough records for: {domains}. Counted as 50 in the overall score."
+    ),
+    "{days}日間の睡眠": "Sleep over {days} days",
+    "平均 {duration}": "Average {duration}",
+    "6時間未満の日: {n}日": "Days under 6 hours: {n}",
+    "記録のある{n}日から計算しています。": "Based on {n} days with records.",
+    "今日の計画": "Today's plan",
+    "まだ計画がありません。": "No plan yet.",
+    "1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月": (
+        "January,February,March,April,May,June,July,August,September,October,November,December"
+    ),
+    "月曜日,火曜日,水曜日,木曜日,金曜日,土曜日,日曜日": (
+        "Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday"
+    ),
+    "{month}{day}日 {weekday}": "{weekday}, {month} {day}",
+    "{year}年{date}": "{date}, {year}",
+    "前の日": "Previous day",
+    "次の日": "Next day",
+    "計画は{plan}、実績は{do}、振り返りは{check}、明日変えることは{act}": (
+        "Plan: {plan} / Records: {do} / Reflection: {check} / Change for tomorrow: {act}"
+    ),
+    "計画": "Plan",
+    "実績": "Records",
+    "明日変えること": "Change for tomorrow",
+    "この日の記録": "Records for this day",
+    "この日の学習ログ": "Learning log for this day",
+    "短かった日": "Short days",
+    "長かった日": "Long days",
+    "それ以外": "Other days",
+    "それぞれの日の平均です。{label}: {a}日 / それ以外: {b}日": (
+        "Averages for each group. {label}: {a} / Other days: {b}"
+    ),
 }

@@ -52,7 +52,9 @@ def test_example_and_follow_up_are_asked_once_for_the_logged_in_user(agent: Stub
     example = at.button(key="insight_example_1").label
     at.button(key="insight_example_1").click().run()
     at.chat_input[0].set_value("次の質問").run()
-    assert not at.exception and len(at.chat_message) == 4
+    assert not at.exception
+    assert [h.value for h in at.header] == [example, "次の質問"]
+    assert any(m.value == "answer to 次の質問" for m in at.markdown)
     assert agent.calls == [
         (user_id, example, Locale.JA, []),
         (user_id, "次の質問", Locale.JA, [(example, f"answer to {example}")]),
@@ -63,7 +65,7 @@ def test_example_and_follow_up_are_asked_once_for_the_logged_in_user(agent: Stub
 def test_page_is_translated_and_passes_the_locale(agent: StubAgent) -> None:
     at = _login(_page(), uuid4(), Locale.EN)
     assert "Ask AI" in at.title[0].value
-    assert any("sent to Google's Gemini API" in c.value for c in at.caption)
+    assert any("sent to Google's Gemini API" in m.value for m in at.markdown)
     at.button(key="insight_example_0").click().run()
     assert agent.calls[0][2] is Locale.EN and agent.calls[0][1].startswith("What do my")
 
@@ -71,8 +73,8 @@ def test_page_is_translated_and_passes_the_locale(agent: StubAgent) -> None:
 def test_conversation_is_not_shown_to_another_user(agent: StubAgent) -> None:
     at = _login(_page(), uuid4())
     at.chat_input[0].set_value("ひみつの質問").run()
-    assert len(at.chat_message) == 2
-    assert len(_login(at, uuid4()).chat_message) == 0
+    assert len(at.header) == 1
+    assert len(_login(at, uuid4()).header) == 0
 
 
 def test_login_is_required(agent: StubAgent) -> None:
