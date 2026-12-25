@@ -203,13 +203,12 @@ def test_rows_get_denser_and_drop_text_for_long_periods() -> None:
 
     assert ">夕食 19:12</span>" in band(7)
     assert band(7).count("db-date") == 7
-    for n, size, mondays in ((30, "db-month-view", 4), (90, "db-quarter", 13)):
-        html = band(n)
-        assert size in html
-        assert "19:12" not in html
-        assert "<span>7時間10分" not in html
-        assert html.count("db-date") == mondays
-        assert html.count("7時間10分") == n  # 読み上げ用の文には毎日の時間が残る
+    html = band(30)
+    assert "db-month-view" in html
+    assert "19:12" not in html
+    assert "<span>7時間10分" not in html
+    assert html.count("db-date") == 4  # 月曜だけ
+    assert html.count("7時間10分") == 30  # 読み上げ用の文には毎日の時間が残る
 
 
 def _day_rows(now: datetime, *, sleeps=(), meals=(), workouts=()) -> list[BandRow]:

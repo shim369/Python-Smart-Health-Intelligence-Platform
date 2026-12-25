@@ -394,7 +394,7 @@ def _aria_label(rows: list[BandRow]) -> str:
 def build_band_html(rows: list[BandRow], *, large: bool = False) -> str:
     """帯全体のHTML。行数が多いほど行を細くし、文字と日付を省く。
     `large`は1〜2行を大きく出すときに使う。"""
-    size = "db-week" if len(rows) <= 14 else "db-month-view" if len(rows) <= 45 else "db-quarter"
+    size = "db-week" if len(rows) <= 14 else "db-month-view"
     with_text = size == "db-week"
     ticks = "".join(
         f'<span class="db-tick{" db-minor" if i % 2 else ""}" style="left:{i * 12.5}%">'
@@ -485,12 +485,6 @@ _CSS = """
 .db-month-view .db-row > .db-fixed { width: 10px; }
 .db-month-view .db-row > .db-meal { height: 7px; width: 7px; border-width: 1px; }
 .db-month-view .db-row > .db-dinner { height: 10px; width: 10px; }
-.db-quarter .db-row { height: 6px; }
-.db-quarter .db-row > .db-sleep { height: 4px; }
-.db-quarter .db-row > .db-workout { height: 5px; border-width: 0; border-radius: 1px; }
-.db-quarter .db-row > .db-fixed { width: 6px; }
-.db-quarter .db-row > .db-meal { height: 4px; width: 4px; border-width: 0; }
-.db-quarter .db-row > .db-dinner { height: 5px; width: 5px; }
 
 @media (max-width: 1023px) {
     .db-text { display: none; }
@@ -507,8 +501,8 @@ _CSS = """
     .db-large .db-row { height: 108px; }
     .db-large .db-row > .db-now { top: 50%; }
     .db-now > span { bottom: 0; top: auto; }
-    .db-month-view, .db-quarter { padding-left: 66px; }
-    .db-month-view .db-date, .db-quarter .db-date { left: -58px; font-size: 11px; }
+    .db-month-view { padding-left: 66px; }
+    .db-month-view .db-date { left: -58px; font-size: 11px; }
 }
 </style>
 """
