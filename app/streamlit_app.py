@@ -98,12 +98,20 @@ st.markdown(
     [data-testid="stExpander"],
     [class*="st-key-workout-entry-"],
     [class*="st-key-recipe-card-"],
-    [class*="st-key-dashboard-chart-"] {
+    [class*="st-key-dashboard-chart-"],
+    [class*="st-key-insight-card-"] {
         background: var(--shi-card-bg) !important;
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
         border-radius: 20px !important;
         box-shadow: var(--shi-shadow);
+    }
+
+    /* チャット入力欄(画面下部に固定)の帯を、背景のグラデーションになじませる。 */
+    [data-testid="stBottom"] > div {
+        background: rgba(238, 246, 250, 0.85) !important;
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
     }
 
     [data-testid="stBaseButton-primary"],
@@ -186,6 +194,7 @@ else:
         default=True,
     )
     today_page = st.Page("pages/today.py", title=t("今日"), icon=":material/today:")
+    insight_page = st.Page("pages/insight.py", title=t("AIに質問"), icon=":material/chat:")
     goals_page = st.Page("pages/goals.py", title=t("長期目標"), icon=":material/track_changes:")
     csv_import_page = st.Page(
         "pages/csv_import.py", title=t("CSVインポート"), icon=":material/upload_file:"
@@ -195,6 +204,7 @@ else:
         [
             dashboard_page,
             today_page,
+            insight_page,
             goals_page,
             csv_import_page,
             recipe_page,

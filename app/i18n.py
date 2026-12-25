@@ -461,4 +461,46 @@ TRANSLATIONS: dict[str, str] = {
     "料理・買い物メモ": "Cooking & shopping notes",
     "学習準備メモ": "Study prep notes",
     "Aを保存する": "Save A",
+    "AIに質問": "Ask AI",
+    "食事・運動・睡眠の記録をもとに、質問に答えます。": (
+        "Answers questions based on your meal, workout and sleep logs."
+    ),
+    "質問の例": "Example questions",
+    "この3か月で、睡眠が短かった日の共通点は?": (
+        "What do my short-sleep days over the past 3 months have in common?"
+    ),
+    "夕食が遅い日は、睡眠が短くなっている?": "Do I sleep less on days with a late dinner?",
+    "運動した日としなかった日で、睡眠時間に違いはある?": (
+        "Is my sleep duration different on days I work out versus days I don't?"
+    ),
+    "今の健康スコアと、優先して直すべき点は?": (
+        "What is my current health score, and what should I fix first?"
+    ),
+    "質問と、回答に必要な記録データが Google の Gemini API に送信されます": (
+        "Your question and the log data needed to answer it are sent to Google's Gemini API"
+    ),
+    "記録について質問する": "Ask about your logs",
+    "記録を調べています...": "Looking through your logs...",
+    "回答の生成が中断されました。もう一度質問してください。": (
+        "The answer was interrupted. Please ask again."
+    ),
+    "根拠": "Evidence",
+    "取得できませんでした": "Could not be retrieved",
+    "全期間": "All time",
+    "{n}件": "{n} records",
+    "{n}日": "{n} days",
+    "食事・睡眠・運動は直近7日、体重は直近30日": (
+        "Last 7 days for meals, sleep and workouts; last 30 days for weight"
+    ),
+    "グループA: 条件に当てはまる{a}日 / グループB: それ以外の{b}日": (
+        "Group A: {a} matching days / Group B: {b} other days"
+    ),
+    "記録の件数と期間": "Record counts and dates",
+    "睡眠の記録": "Sleep logs",
+    "食事の記録": "Meal logs",
+    "運動の記録": "Workout logs",
+    "日どうしの比較": "Comparison of days",
+    "2つの指標の関係": "Relationship between two metrics",
+    "健康スコア": "Health score",
+    "改善提案": "Suggestions",
 }

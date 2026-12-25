@@ -30,7 +30,7 @@ from __future__ import annotations
 from collections.abc import MutableMapping
 from uuid import UUID
 
-from health_intelligence.auth.session_keys import SessionKey
+from health_intelligence.auth.session_keys import INSIGHT_CHAT_KEY_PREFIX, SessionKey
 from health_intelligence.domain.enums import Locale
 
 
@@ -103,6 +103,9 @@ class AuthSessionState:
         self._state[SessionKey.AUTHENTICATED] = False
         self._state[SessionKey.USER_ID] = None
         self._state[SessionKey.LOCALE] = Locale.JA
+        # 健康データを含む会話を、次にログインしたユーザーへ残さない。
+        for key in [k for k in self._state if str(k).startswith(INSIGHT_CHAT_KEY_PREFIX)]:
+            del self._state[key]
 
     def require_user_id(self) -> UUID:
         """認証済みであることを前提にuser_idを取得する。

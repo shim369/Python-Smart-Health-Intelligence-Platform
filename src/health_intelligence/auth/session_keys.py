@@ -16,3 +16,8 @@ class SessionKey(StrEnum):
     AUTHENTICATED = "authenticated"
     USER_ID = "user_id"
     LOCALE = "locale"
+
+
+INSIGHT_CHAT_KEY_PREFIX = "insight_chat:"
+"""「AIに質問」ページの会話を保存するキーの接頭辞(後ろに`user_id`を付ける)。
+`AuthSessionState.logout()`がこの接頭辞のキーをすべて削除する。"""

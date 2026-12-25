@@ -27,6 +27,8 @@ import streamlit as st
 from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
 
 from health_intelligence.config import get_ai_provider
+from health_intelligence.insight_agent.factory import build_insight_agent
+from health_intelligence.insight_agent.loop import HealthInsightAgent
 from health_intelligence.repositories.sqlalchemy import build_uow_factory
 from health_intelligence.services import (
     DailyJournalService,
@@ -257,3 +259,11 @@ def get_task_service() -> TaskService:
 @st.cache_resource
 def get_daily_journal_service() -> DailyJournalService:
     return _cached(DailyJournalService(_uow_factory()))
+
+
+@st.cache_resource
+def get_insight_agent() -> HealthInsightAgent:
+    """`_cached()`では包まない。`ask`が書き込みとみなされ、質問のたびに
+    キャッシュが破棄されてしまうため(エージェントは読み取り専用)。
+    """
+    return build_insight_agent()
