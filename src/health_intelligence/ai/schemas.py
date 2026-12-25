@@ -25,9 +25,11 @@ class RecipeInput(BaseModel):
 class GeneratedRecipeIngredient(BaseModel):
     """AIが生成したレシピの材料1件分。"""
 
-    name: str
-    amount: float
-    unit: str
+    name: str = Field(description="材料名のみ。切り方や分量は含めない。")
+    amount: float = Field(description="分量の数値。0より大きい値。")
+    unit: str = Field(
+        description="g、ml、個、大さじ、小さじなど量が分かる単位。人前、適量、少々は使わない。"
+    )
 
 
 class GeneratedRecipe(BaseModel):
@@ -39,16 +41,16 @@ class GeneratedRecipe(BaseModel):
     """
 
     title: str = Field(description="料理名のみ。「レンジで簡単」等の煽り修飾語は含めない。")
-    instructions: str
-    ingredients: list[GeneratedRecipeIngredient] = Field(min_length=1)
-    total_calories: float
-    """レシピ全体(材料表記の分量全体)の推定カロリー(kcal)。"""
-    protein_g: float
-    """レシピ全体の推定タンパク質量(g)。"""
-    fat_g: float
-    """レシピ全体の推定脂質量(g)。"""
-    carbohydrate_g: float
-    """レシピ全体の推定炭水化物量(g)。"""
+    instructions: str = Field(
+        description="作り方。「1. 」から始まる番号付きの手順を、1手順ごとに改行して書く。"
+    )
+    ingredients: list[GeneratedRecipeIngredient] = Field(
+        min_length=1, description="調味料と油も含む、使う材料すべて。同じ材料は1件にまとめる。"
+    )
+    total_calories: float = Field(description="材料に書いた分量全体の推定カロリー(kcal)。")
+    protein_g: float = Field(description="材料に書いた分量全体の推定タンパク質量(g)。")
+    fat_g: float = Field(description="材料に書いた分量全体の推定脂質量(g)。")
+    carbohydrate_g: float = Field(description="材料に書いた分量全体の推定炭水化物量(g)。")
 
 
 class MealNutritionInput(BaseModel):

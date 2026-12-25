@@ -12,6 +12,14 @@ from i18n import t
 from health_intelligence.domain.models import Recipe, RecipeIngredient
 
 
+def _format_amount(amount: float, unit: str) -> str:
+    """分量を読みやすい順に並べる(「大さじ1」「200g」「1 tbsp」)。"""
+    if unit.startswith(("大さじ", "小さじ", "カップ")):
+        return f"{unit}{amount:g}"
+    separator = " " if unit.isascii() and unit.lower() not in ("g", "kg", "ml", "l") else ""
+    return f"{amount:g}{separator}{unit}"
+
+
 def render_recipe_card(
     recipe: Recipe,
     ingredients: list[RecipeIngredient],
@@ -74,10 +82,12 @@ def render_recipe_card(
                 f"C: {recipe.carbohydrate_g:.0f}g)"
             )
 
+            st.caption(t("材料に書いた分量全体での目安です。"))
+
         st.markdown(f"**{t('材料')}**")
         for ingredient in ingredients:
             name = ingredient_names.get(ingredient.ingredient_id, t("(不明)"))
-            st.markdown(f"- {name}: {ingredient.amount:g}{ingredient.unit}")
+            st.markdown(f"- {name}: {_format_amount(ingredient.amount, ingredient.unit)}")
 
         st.markdown(f"**{t('作り方')}**")
         st.write(recipe.instructions)

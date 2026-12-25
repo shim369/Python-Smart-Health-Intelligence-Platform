@@ -145,9 +145,9 @@ def test_generate_recipe_uses_locale_and_caches_per_locale(make_fake_uow_factory
     en = service.generate_recipe(uuid4(), ["Egg"], Locale.EN)
     en_again = service.generate_recipe(uuid4(), ["Egg"], Locale.EN)
 
-    assert ja.title == "Eggのレシピ"
-    assert en.title == "Egg recipe"
-    assert en_again.title == "Egg recipe"
+    assert ja.title == "Eggのごま醤油蒸し"
+    assert en.title == "Steamed Egg with soy and sesame"
+    assert en_again.title == en.title
     # 同じ食材でも言語が違えば別キャッシュ(AI呼び出しは言語ごとに1回)
     assert ai_provider.call_count == 2
 
@@ -158,3 +158,41 @@ def test_build_recipe_prompt_requests_ui_language() -> None:
 
     assert "日本語で提案" in ja_prompt
     assert "英語で提案" in en_prompt
+
+
+def test_build_recipe_prompt_asks_for_concrete_amounts_and_steps() -> None:
+    prompt = _build_recipe_prompt(RecipeInput(ingredient_names=["イカ", "キャベツ"]))
+
+    for phrase in ("イカ, キャベツ", "1人分", "調味料", "600W", "加熱時間", "中心まで火が通った"):
+        assert phrase in prompt
+
+
+def test_generated_recipe_schema_describes_every_field_to_the_ai() -> None:
+    for model in (GeneratedRecipe, GeneratedRecipeIngredient):
+        assert all(f.description for f in model.model_fields.values())
+
+
+def test_sample_recipe_depends_on_ingredients() -> None:
+    provider = FakeAIProvider()
+    squid = provider.generate_recipe(RecipeInput(ingredient_names=["イカ", "キャベツ"]))
+    chicken = provider.generate_recipe(RecipeInput(ingredient_names=["鶏むね肉", "にんじん"]))
+
+    assert [(i.name, i.amount, i.unit) for i in squid.ingredients][:2] == [
+        ("イカ", 100, "g"),
+        ("キャベツ", 100, "g"),
+    ]
+    assert all(i.unit != "人前" and i.amount > 0 for i in squid.ingredients)
+    assert "600W" in squid.instructions and "中心まで火が通った" in squid.instructions
+    assert squid.instructions != chicken.instructions
+    assert squid.total_calories != chicken.total_calories
+    macros = squid.protein_g * 4 + squid.fat_g * 9 + squid.carbohydrate_g * 4
+    assert abs(squid.total_calories - macros) < 2
+
+
+def test_sample_recipe_is_english_for_english_ui() -> None:
+    recipe = FakeAIProvider().generate_recipe(
+        RecipeInput(ingredient_names=["Chicken", "Cabbage"], locale=Locale.EN)
+    )
+
+    text = recipe.title + recipe.instructions + "".join(i.name + i.unit for i in recipe.ingredients)
+    assert text.isascii()

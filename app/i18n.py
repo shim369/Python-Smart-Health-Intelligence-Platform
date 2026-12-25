@@ -143,7 +143,13 @@ TRANSLATIONS: dict[str, str] = {
     "レシピを生成しました。": "Recipe generated.",
     "レシピ履歴": "Recipe history",
     "まだ生成されたレシピがありません。": "No recipes have been generated yet.",
+    "見本モードで動いています。レシピはAIが考えたものではなく、"
+    "食材の種類ごとに決めた手順を組み合わせた見本です。": (
+        "Running in sample mode. Recipes are not written by AI: they are samples "
+        "assembled from fixed steps for each type of ingredient."
+    ),
     # --- components/recipe_card.py ---
+    "材料に書いた分量全体での目安です。": "Estimated for the full amounts listed below.",
     "材料": "Ingredients",
     "作り方": "Instructions",
     "(不明)": "(unknown)",
@@ -184,6 +190,15 @@ TRANSLATIONS: dict[str, str] = {
     "単位(例: 問)": "Unit (e.g. questions)",
     "タスクを追加しました。": "Task added.",
     "タスクを編集": "Edit task",
+    "タスクを削除": "Delete task",
+    "削除": "Delete",
+    (
+        "このタスクの実績{n}日分も一緒に消え、進捗とダッシュボードの集計から除かれます。"
+        "実績を残して一覧から隠すだけなら、「編集」の「アーカイブする」を使ってください。"
+    ): (
+        "Records for {n} day(s) will be deleted too, and removed from progress and the "
+        'dashboard. To hide the task but keep its records, use "Archive" under "Edit".'
+    ),
     "長期目標(未分類のまま残す場合は「未分類」)": (
         'Goal (choose "Unassigned" to leave it unassigned)'
     ),
@@ -443,6 +458,9 @@ TRANSLATIONS: dict[str, str] = {
     ),
     "食べたもの": "What you ate",
     "例: 納豆1パック、ご飯茶碗1杯": "e.g. 1 pack of natto, 1 bowl of rice",
+    "見本モードで動いています。推定結果は入力内容によらず同じ値です。": (
+        "Running in sample mode. The estimate is the same value whatever you enter."
+    ),
     "AIで栄養を推定": "Estimate nutrition with AI",
     "食べたものを入力してください。": "Please enter what you ate.",
     "栄養を推定しています...": "Estimating nutrition...",

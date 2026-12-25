@@ -39,6 +39,11 @@ def load_environment() -> None:
     load_dotenv(dotenv_path=_PROJECT_ROOT / ".env")
 
 
+def uses_sample_ai() -> bool:
+    """AIを使わず、見本の回答を返す設定(`AI_PROVIDER=fake`)かどうか。"""
+    return os.environ.get("AI_PROVIDER", "gemini").lower() == "fake"
+
+
 def get_ai_provider() -> AIProvider:
     """`AI_PROVIDER`環境変数に応じてAIProviderを選択する。
 
@@ -46,6 +51,6 @@ def get_ai_provider() -> AIProvider:
     (Gemini APIキーが無い開発環境やCIでの動作確認向け)。
     未指定・それ以外の値の場合はGeminiProviderを使う。
     """
-    if os.environ.get("AI_PROVIDER", "gemini").lower() == "fake":
+    if uses_sample_ai():
         return FakeAIProvider()
     return GeminiProvider()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from uuid import UUID
@@ -18,6 +19,7 @@ from i18n import t  # noqa: E402
 from services import get_recipe_service, prefetch  # noqa: E402
 
 from health_intelligence.ai.errors import AIProviderError  # noqa: E402
+from health_intelligence.config import uses_sample_ai  # noqa: E402
 
 auth_state = require_login()
 user_id = auth_state.require_user_id()
@@ -28,17 +30,22 @@ recipe_service = get_recipe_service()
 
 with st.container(key="panel-recipe-generate"):
     st.subheader(t("レシピを生成する"))
+    if uses_sample_ai():
+        st.info(
+            t(
+                "見本モードで動いています。レシピはAIが考えたものではなく、"
+                "食材の種類ごとに決めた手順を組み合わせた見本です。"
+            )
+        )
     ingredients_text = st.text_area(
         t("使いたい食材(改行またはカンマ区切り)"),
         placeholder=t("鶏むね肉\nブロッコリー\n卵"),
     )
 
     if st.button(t("レシピを生成")):
+        # 日本語入力で打たれる「、」と全角カンマも区切りとして扱う
         ingredient_names = [
-            name.strip()
-            for chunk in ingredients_text.replace(",", "\n").split("\n")
-            for name in [chunk.strip()]
-            if name
+            name.strip() for name in re.split(r"[,、\uff0c\n]", ingredients_text) if name.strip()
         ]
         if not ingredient_names:
             st.error(t("食材を1つ以上入力してください。"))

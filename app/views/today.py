@@ -88,6 +88,7 @@ from services import (  # noqa: E402
 from streamlit.delta_generator import DeltaGenerator  # noqa: E402
 
 from health_intelligence.ai.errors import AIProviderError  # noqa: E402
+from health_intelligence.config import uses_sample_ai  # noqa: E402
 from health_intelligence.domain.enums import (  # noqa: E402
     GoalCategory,
     LearningCategory,
@@ -1385,6 +1386,8 @@ with meal_tab:
                 "反映します(あくまで目安です。記録前に下記フォームで確認・修正してください)。"
             )
         )
+        if uses_sample_ai():
+            st.info(t("見本モードで動いています。推定結果は入力内容によらず同じ値です。"))
         meal_description = st.text_input(
             t("食べたもの"),
             placeholder=t("例: 納豆1パック、ご飯茶碗1杯"),
