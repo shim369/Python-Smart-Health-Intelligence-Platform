@@ -36,6 +36,10 @@
 |---|---|
 | ![長期目標ページ](docs/images/goals_ja.png) | ![AIレシピページ](docs/images/recipe_ja.png) |
 
+| AIに質問 |
+|---|
+| ![「AIに質問」ページ](docs/images/insight_ja.png) |
+
 ## 技術スタック
 
 - Python 3.13、[uv](https://docs.astral.sh/uv/)

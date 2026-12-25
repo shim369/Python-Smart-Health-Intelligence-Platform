@@ -36,6 +36,10 @@ Captured with demo data (not real records).
 |---|---|
 | ![Goals page](docs/images/goals_en.png) | ![AI Recipes page](docs/images/recipe_en.png) |
 
+| Ask AI |
+|---|
+| ![Ask AI page](docs/images/insight_en.png) |
+
 ## Tech stack
 
 - Python 3.13, [uv](https://docs.astral.sh/uv/)
