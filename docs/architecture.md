@@ -107,10 +107,10 @@ PostgreSQLのホスティングサービスにはNeon(サーバーレスPostgreS
 
 ```mermaid
 flowchart TD
-    UI["<b>Streamlit UI</b><br/>Login / Dashboard / Today / Goals<br/>CSV Import / AI Recipes"]
+    UI["<b>Streamlit UI</b><br/>Login / Dashboard / Today / Ask AI / Goals<br/>AI Recipes / CSV Import"]
     Service["<b>Service Layer</b><br/>User / Health / Meal / Workout / Sleep / Weight / Learning<br/>Goal / Task / DailyJournal / Recipe / Recommendation"]
     Domain["<b>Domain Layer</b><br/>Domain Models<br/>Business Rules"]
-    AIML["<b>AI / ML Layer</b><br/>Gemini Provider<br/>FakeAIProvider<br/>ML Pipeline"]
+    AIML["<b>AI / ML Layer</b><br/>Gemini Provider<br/>FakeAIProvider<br/>Insight Agent<br/>ML Pipeline"]
     Repo["<b>Repository / Unit of Work</b><br/>Repository Pattern<br/>Transaction Management (UoW)"]
     DB[("<b>PostgreSQL</b><br/>Users / Health Logs / Meals / Recipes etc")]
 
@@ -399,6 +399,8 @@ Timeout / 429 Rate Limit / 503 Service Unavailable / Validation Error / その�
 ### 10.3 分析エージェント(AIに質問)
 
 `insight_agent/`に閉じ込めた、記録についての質問に答えるエージェント。`AIProvider`(レシピ・栄養推定用)とは別に、ツール呼び出しに対応した`LLMProvider` Protocol(`GeminiProvider` / `RuleBasedFakeLLM`)を持つ。例外と`RetryPolicy`は`ai/`のものを共用する。
+
+別プロジェクト`Python-Health-Insight-Agent`の分析エージェントを、本システムへ統合したもの。型付きツール、統計処理、LLMとの対話ループを移し、データの取得は本システムのRepository / Unit of Workに置き換えた。元プロジェクトの振り返りメモ検索(RAG)、SQLによる質問、独自の予測モデルは統合していない。
 
 ```mermaid
 flowchart LR
