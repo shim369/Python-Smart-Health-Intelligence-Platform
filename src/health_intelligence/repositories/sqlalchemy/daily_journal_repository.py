@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, time
 from uuid import UUID
 
 from sqlalchemy import select
@@ -10,7 +10,10 @@ from sqlalchemy.orm import Session
 
 from health_intelligence.database.schema import DailyJournalORM
 from health_intelligence.domain.models import DailyJournal
+from health_intelligence.local_time import local_datetime
 from health_intelligence.repositories.errors import RecordNotFoundError
+from health_intelligence.repositories.protocols import DataBounds
+from health_intelligence.repositories.sqlalchemy.bounds import select_bounds
 
 
 def _to_domain(orm: DailyJournalORM) -> DailyJournal:
@@ -68,6 +71,16 @@ class SqlAlchemyDailyJournalRepository:
             DailyJournalORM.journal_date.between(start_date, end_date),
         )
         return [_to_domain(orm) for orm in self._session.scalars(stmt)]
+
+    def bounds(self, user_id: UUID) -> DataBounds:
+        count, first, last = select_bounds(
+            self._session, user_id, DailyJournalORM.user_id, DailyJournalORM.journal_date
+        )
+        return DataBounds(
+            count=count,
+            first=local_datetime(first, time.min) if first is not None else None,
+            last=local_datetime(last, time.min) if last is not None else None,
+        )
 
     def add(self, daily_journal: DailyJournal) -> None:
         self._session.add(_to_orm(daily_journal))

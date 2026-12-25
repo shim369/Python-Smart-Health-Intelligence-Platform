@@ -18,7 +18,8 @@ Repositoryはビジネスルールを持たず、CRUD/Queryのみを責務とす
 
 from __future__ import annotations
 
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -42,6 +43,15 @@ from health_intelligence.domain.models import (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class DataBounds:
+    """あるユーザーの記録の件数と、最初・最後の日時(記録なしの場合はNone)。"""
+
+    count: int
+    first: datetime | None
+    last: datetime | None
+
+
 class UserRepository(Protocol):
     """Userの永続化を担うRepository。"""
 
@@ -60,6 +70,12 @@ class HealthLogRepository(Protocol):
     def get_by_id(self, user_id: UUID, health_log_id: UUID) -> HealthLog | None: ...
 
     def list_by_user(self, user_id: UUID) -> list[HealthLog]: ...
+
+    def list_between(self, user_id: UUID, start: datetime, end: datetime) -> list[HealthLog]:
+        """`recorded_at`が半開区間[start, end)に入る記録を、時刻の昇順で返す。"""
+        ...
+
+    def bounds(self, user_id: UUID) -> DataBounds: ...
 
     def add(self, health_log: HealthLog) -> None: ...
 
@@ -89,6 +105,12 @@ class MealLogRepository(Protocol):
 
     def list_by_user(self, user_id: UUID) -> list[MealLog]: ...
 
+    def list_between(self, user_id: UUID, start: datetime, end: datetime) -> list[MealLog]:
+        """`consumed_at`が半開区間[start, end)に入る記録を、時刻の昇順で返す。"""
+        ...
+
+    def bounds(self, user_id: UUID) -> DataBounds: ...
+
     def add(self, meal_log: MealLog) -> None: ...
 
     def update(self, meal_log: MealLog) -> None: ...
@@ -102,6 +124,12 @@ class WorkoutLogRepository(Protocol):
     def get_by_id(self, user_id: UUID, workout_log_id: UUID) -> WorkoutLog | None: ...
 
     def list_by_user(self, user_id: UUID) -> list[WorkoutLog]: ...
+
+    def list_between(self, user_id: UUID, start: datetime, end: datetime) -> list[WorkoutLog]:
+        """`performed_at`が半開区間[start, end)に入る記録を、時刻の昇順で返す。"""
+        ...
+
+    def bounds(self, user_id: UUID) -> DataBounds: ...
 
     def add(self, workout_log: WorkoutLog) -> None: ...
 
@@ -117,6 +145,12 @@ class SleepLogRepository(Protocol):
 
     def list_by_user(self, user_id: UUID) -> list[SleepLog]: ...
 
+    def list_between(self, user_id: UUID, start: datetime, end: datetime) -> list[SleepLog]:
+        """`wake_time`が半開区間[start, end)に入る記録を、時刻の昇順で返す。"""
+        ...
+
+    def bounds(self, user_id: UUID) -> DataBounds: ...
+
     def add(self, sleep_log: SleepLog) -> None: ...
 
     def update(self, sleep_log: SleepLog) -> None: ...
@@ -130,6 +164,12 @@ class WeightLogRepository(Protocol):
     def get_by_id(self, user_id: UUID, weight_log_id: UUID) -> WeightLog | None: ...
 
     def list_by_user(self, user_id: UUID) -> list[WeightLog]: ...
+
+    def list_between(self, user_id: UUID, start: datetime, end: datetime) -> list[WeightLog]:
+        """`recorded_at`が半開区間[start, end)に入る記録を、時刻の昇順で返す。"""
+        ...
+
+    def bounds(self, user_id: UUID) -> DataBounds: ...
 
     def add(self, weight_log: WeightLog) -> None: ...
 
@@ -276,6 +316,10 @@ class DailyJournalRepository(Protocol):
         `get_by_date`を表示日数分ループ呼び出しするとDBラウンドトリップが
         日数分発生してしまう(N+1)ため、範囲一括取得用に用意する。
         """
+        ...
+
+    def bounds(self, user_id: UUID) -> DataBounds:
+        """`journal_date`は日付のため、日本時間0時のdatetimeに変換して返す。"""
         ...
 
     def add(self, daily_journal: DailyJournal) -> None: ...

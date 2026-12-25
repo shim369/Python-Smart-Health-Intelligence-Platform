@@ -11,6 +11,7 @@ from __future__ import annotations
 from types import TracebackType
 from typing import Self
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from health_intelligence.repositories.sqlalchemy.daily_journal_repository import (
@@ -61,16 +62,22 @@ from health_intelligence.repositories.sqlalchemy.workout_log_repository import (
 
 
 class SqlAlchemyUnitOfWork:
-    """`repositories.unit_of_work.UnitOfWork` Protocolを満たす実装。"""
+    """`repositories.unit_of_work.UnitOfWork` Protocolを満たす実装。
 
-    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+    `read_only=True`の場合、トランザクションをREAD ONLYで開始し、書き込みを
+    DB側に拒否させる(AIエージェントのように読み取りしか許さない経路用)。
+    """
+
+    def __init__(self, session_factory: sessionmaker[Session], *, read_only: bool = False) -> None:
         self._session_factory = session_factory
+        self._read_only = read_only
         self._session: Session | None = None
         self._committed = False
 
     def __enter__(self) -> Self:
         self._session = self._session_factory()
         self._committed = False
+        self._begin_read_only()
 
         self.users = SqlAlchemyUserRepository(self._session)
         self.health_logs = SqlAlchemyHealthLogRepository(self._session)
@@ -106,7 +113,22 @@ class SqlAlchemyUnitOfWork:
             self._session.close()
             self._session = None
 
+    def _begin_read_only(self) -> None:
+        """READ ONLYの指定。トランザクションの最初の文として実行する必要がある。"""
+        if not self._read_only:
+            return
+        assert self._session is not None
+        try:
+            self._session.execute(text("SET TRANSACTION READ ONLY"))
+        except Exception:
+            # __enter__内の失敗では__exit__が呼ばれないため、ここで接続を返す。
+            self._session.close()
+            self._session = None
+            raise
+
     def commit(self) -> None:
+        if self._read_only:
+            raise RuntimeError("読み取り専用のUnitOfWorkではcommitできません")
         assert self._session is not None
         self._session.commit()
         self._committed = True
@@ -114,3 +136,5 @@ class SqlAlchemyUnitOfWork:
     def rollback(self) -> None:
         assert self._session is not None
         self._session.rollback()
+        # READ ONLYの指定は1トランザクション限りのため、次の分にも指定し直す。
+        self._begin_read_only()

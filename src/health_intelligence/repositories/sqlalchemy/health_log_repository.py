@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -10,6 +11,8 @@ from sqlalchemy.orm import Session
 from health_intelligence.database.schema import HealthLogORM
 from health_intelligence.domain.models import HealthLog
 from health_intelligence.repositories.errors import RecordNotFoundError
+from health_intelligence.repositories.protocols import DataBounds
+from health_intelligence.repositories.sqlalchemy.bounds import select_bounds
 
 
 def _to_domain(orm: HealthLogORM) -> HealthLog:
@@ -60,6 +63,23 @@ class SqlAlchemyHealthLogRepository:
     def list_by_user(self, user_id: UUID) -> list[HealthLog]:
         stmt = select(HealthLogORM).where(HealthLogORM.user_id == user_id)
         return [_to_domain(orm) for orm in self._session.scalars(stmt)]
+
+    def list_between(self, user_id: UUID, start: datetime, end: datetime) -> list[HealthLog]:
+        stmt = (
+            select(HealthLogORM)
+            .where(
+                HealthLogORM.user_id == user_id,
+                HealthLogORM.recorded_at >= start,
+                HealthLogORM.recorded_at < end,
+            )
+            .order_by(HealthLogORM.recorded_at)
+        )
+        return [_to_domain(orm) for orm in self._session.scalars(stmt)]
+
+    def bounds(self, user_id: UUID) -> DataBounds:
+        return DataBounds(
+            *select_bounds(self._session, user_id, HealthLogORM.user_id, HealthLogORM.recorded_at)
+        )
 
     def add(self, health_log: HealthLog) -> None:
         self._session.add(_to_orm(health_log))

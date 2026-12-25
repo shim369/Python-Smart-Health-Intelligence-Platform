@@ -6,8 +6,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import TypeVar
 from uuid import UUID, uuid4
@@ -24,6 +25,8 @@ from health_intelligence.domain.models import (
     Task,
     User,
 )
+from health_intelligence.local_time import local_datetime
+from health_intelligence.repositories.protocols import DataBounds
 
 load_dotenv()
 
@@ -76,6 +79,28 @@ class FakeListRepository[T]:
 
     def list_by_user(self, user_id: UUID) -> list[T]:
         return self._items
+
+
+class FakeTimedLogRepository[T]:
+    """時刻を持つ記録(MealLog等)用のFake。`user_id`と時刻で実際に絞り込む。
+
+    `time_of`には、本物のRepositoryが期間の基準に使う列(睡眠なら`wake_time`)を渡す。
+    """
+
+    def __init__(self, items: list[T], time_of: Callable[[T], datetime]) -> None:
+        self._items = items
+        self._time_of = time_of
+
+    def list_by_user(self, user_id: UUID) -> list[T]:
+        return [item for item in self._items if item.user_id == user_id]
+
+    def list_between(self, user_id: UUID, start: datetime, end: datetime) -> list[T]:
+        items = [i for i in self.list_by_user(user_id) if start <= self._time_of(i) < end]
+        return sorted(items, key=self._time_of)
+
+    def bounds(self, user_id: UUID) -> DataBounds:
+        times = [self._time_of(i) for i in self.list_by_user(user_id)]
+        return DataBounds(len(times), min(times, default=None), max(times, default=None))
 
 
 class FakeGoalRepository:
@@ -227,6 +252,11 @@ class FakeDailyJournalRepository:
             if journal.user_id == user_id and start_date <= journal.journal_date <= end_date
         ]
 
+    def bounds(self, user_id: UUID) -> DataBounds:
+        days = [j.journal_date for j in self._journals.values() if j.user_id == user_id]
+        times = [local_datetime(d, time.min) for d in days]
+        return DataBounds(len(times), min(times, default=None), max(times, default=None))
+
     def add(self, daily_journal: DailyJournal) -> None:
         self._journals[daily_journal.daily_journal_id] = daily_journal
 
@@ -305,3 +335,21 @@ def make_fake_uow_factory():
 def fake_list_repository_factory():
     """`FakeListRepository`のコンストラクタをそのまま返すフィクスチャ。"""
     return FakeListRepository
+
+
+@pytest.fixture
+def make_insight_uow_factory():
+    """分析エージェントが読むRepository一式を持つUnitOfWork factoryを組み立てる。"""
+
+    def _factory(*, meals=(), workouts=(), sleeps=(), health_logs=(), weights=(), journals=()):
+        uow = FakeUnitOfWork(
+            meal_logs=FakeTimedLogRepository(list(meals), lambda x: x.consumed_at),
+            workout_logs=FakeTimedLogRepository(list(workouts), lambda x: x.performed_at),
+            sleep_logs=FakeTimedLogRepository(list(sleeps), lambda x: x.wake_time),
+            health_logs=FakeTimedLogRepository(list(health_logs), lambda x: x.recorded_at),
+            weight_logs=FakeTimedLogRepository(list(weights), lambda x: x.recorded_at),
+            daily_journals=FakeDailyJournalRepository(list(journals)),
+        )
+        return lambda: uow
+
+    return _factory

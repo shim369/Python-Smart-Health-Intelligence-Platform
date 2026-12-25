@@ -7,6 +7,7 @@ WorkoutLog(セッション) → WorkoutExercise(種目) → WorkoutSet(セット
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -20,6 +21,8 @@ from health_intelligence.database.schema import (
 from health_intelligence.domain.enums import ExerciseCategory
 from health_intelligence.domain.models import WorkoutExercise, WorkoutLog, WorkoutSet
 from health_intelligence.repositories.errors import RecordNotFoundError
+from health_intelligence.repositories.protocols import DataBounds
+from health_intelligence.repositories.sqlalchemy.bounds import select_bounds
 
 _EXERCISES_WITH_SETS = selectinload(WorkoutLogORM.exercises).selectinload(WorkoutExerciseORM.sets)
 """exercises・setsを個別クエリの遅延ロードに任せず一括で事前読み込みする。
@@ -110,6 +113,26 @@ class SqlAlchemyWorkoutLogRepository:
             .options(_EXERCISES_WITH_SETS)
         )
         return [_to_domain(orm) for orm in self._session.scalars(stmt)]
+
+    def list_between(self, user_id: UUID, start: datetime, end: datetime) -> list[WorkoutLog]:
+        stmt = (
+            select(WorkoutLogORM)
+            .where(
+                WorkoutLogORM.user_id == user_id,
+                WorkoutLogORM.performed_at >= start,
+                WorkoutLogORM.performed_at < end,
+            )
+            .options(_EXERCISES_WITH_SETS)
+            .order_by(WorkoutLogORM.performed_at)
+        )
+        return [_to_domain(orm) for orm in self._session.scalars(stmt)]
+
+    def bounds(self, user_id: UUID) -> DataBounds:
+        return DataBounds(
+            *select_bounds(
+                self._session, user_id, WorkoutLogORM.user_id, WorkoutLogORM.performed_at
+            )
+        )
 
     def add(self, workout_log: WorkoutLog) -> None:
         # exercises/setsはcascade="all, delete-orphan"設定により、

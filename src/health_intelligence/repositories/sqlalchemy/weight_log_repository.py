@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -10,6 +11,8 @@ from sqlalchemy.orm import Session
 from health_intelligence.database.schema import WeightLogORM
 from health_intelligence.domain.models import WeightLog
 from health_intelligence.repositories.errors import RecordNotFoundError
+from health_intelligence.repositories.protocols import DataBounds
+from health_intelligence.repositories.sqlalchemy.bounds import select_bounds
 
 
 def _to_domain(orm: WeightLogORM) -> WeightLog:
@@ -46,6 +49,23 @@ class SqlAlchemyWeightLogRepository:
     def list_by_user(self, user_id: UUID) -> list[WeightLog]:
         stmt = select(WeightLogORM).where(WeightLogORM.user_id == user_id)
         return [_to_domain(orm) for orm in self._session.scalars(stmt)]
+
+    def list_between(self, user_id: UUID, start: datetime, end: datetime) -> list[WeightLog]:
+        stmt = (
+            select(WeightLogORM)
+            .where(
+                WeightLogORM.user_id == user_id,
+                WeightLogORM.recorded_at >= start,
+                WeightLogORM.recorded_at < end,
+            )
+            .order_by(WeightLogORM.recorded_at)
+        )
+        return [_to_domain(orm) for orm in self._session.scalars(stmt)]
+
+    def bounds(self, user_id: UUID) -> DataBounds:
+        return DataBounds(
+            *select_bounds(self._session, user_id, WeightLogORM.user_id, WeightLogORM.recorded_at)
+        )
 
     def add(self, weight_log: WeightLog) -> None:
         self._session.add(_to_orm(weight_log))

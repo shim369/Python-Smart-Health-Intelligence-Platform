@@ -12,7 +12,7 @@ DomainModel/DBの日時はタイムゾーン付きUTCで統一している
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 APP_TIMEZONE = ZoneInfo("Asia/Tokyo")
@@ -26,3 +26,21 @@ def local_date_of(dt: datetime) -> date:
 def local_today() -> date:
     """日本時間での今日の日付を返す(実行環境のタイムゾーンに依存しない)。"""
     return local_date_of(datetime.now(UTC))
+
+
+def local_datetime(d: date, t: time) -> datetime:
+    """日本時間の日付+時刻からaware datetimeを作る。"""
+    return datetime.combine(d, t, tzinfo=APP_TIMEZONE)
+
+
+def local_day_range(start: date, end: date) -> tuple[datetime, datetime]:
+    """日本時間の[start, end](両端の日を含む)を、半開区間[開始, 終了)のaware datetimeにする。
+
+    Repositoryの`list_between`は半開区間で問い合わせる(境界の二重カウントを避けるため)。
+    """
+    if end < start:
+        raise ValueError("end must be >= start")
+    return (
+        local_datetime(start, time.min),
+        local_datetime(end + timedelta(days=1), time.min),
+    )
