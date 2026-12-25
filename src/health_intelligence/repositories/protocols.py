@@ -268,6 +268,10 @@ class DailyPlanItemRepository(Protocol):
         """指定日のPをtask_idsの内容へまるごと置き換える(削除+追加)。"""
         ...
 
+    def delete_by_task(self, user_id: UUID, task_id: UUID) -> None:
+        """Taskの削除に伴い、全日分のPからそのTaskを外す。"""
+        ...
+
 
 class DailyTaskLogRepository(Protocol):
     """DailyTaskLogの永続化を担うRepository。"""
@@ -301,6 +305,10 @@ class DailyTaskLogRepository(Protocol):
     def update(self, daily_task_log: DailyTaskLog) -> None: ...
 
     def delete(self, user_id: UUID, daily_task_log_id: UUID) -> None: ...
+
+    def delete_by_task(self, user_id: UUID, task_id: UUID) -> None:
+        """Taskの削除に伴い、そのTaskの全日分の実績を消す。"""
+        ...
 
 
 class DailyJournalRepository(Protocol):

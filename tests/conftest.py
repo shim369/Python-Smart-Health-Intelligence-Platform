@@ -176,6 +176,11 @@ class FakeDailyPlanItemRepository:
             for tid in task_ids
         )
 
+    def delete_by_task(self, user_id: UUID, task_id: UUID) -> None:
+        self._items = [
+            i for i in self._items if not (i.user_id == user_id and i.task_id == task_id)
+        ]
+
 
 class FakeDailyTaskLogRepository:
     """`DailyTaskLogRepository` Protocolを満たすインメモリ実装。"""
@@ -229,6 +234,13 @@ class FakeDailyTaskLogRepository:
 
     def delete(self, user_id: UUID, daily_task_log_id: UUID) -> None:
         self._logs.pop(daily_task_log_id, None)
+
+    def delete_by_task(self, user_id: UUID, task_id: UUID) -> None:
+        self._logs = {
+            k: log
+            for k, log in self._logs.items()
+            if not (log.user_id == user_id and log.task_id == task_id)
+        }
 
 
 class FakeDailyJournalRepository:

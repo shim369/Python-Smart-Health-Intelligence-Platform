@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from health_intelligence.database.schema import DailyTaskLogORM
@@ -107,3 +107,10 @@ class SqlAlchemyDailyTaskLogRepository:
         orm = self._session.scalars(stmt).first()
         if orm is not None:
             self._session.delete(orm)
+
+    def delete_by_task(self, user_id: UUID, task_id: UUID) -> None:
+        self._session.execute(
+            delete(DailyTaskLogORM).where(
+                DailyTaskLogORM.user_id == user_id, DailyTaskLogORM.task_id == task_id
+            )
+        )

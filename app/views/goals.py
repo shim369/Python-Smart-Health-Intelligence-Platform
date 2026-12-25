@@ -221,6 +221,30 @@ def _task_edit_dialog(task: Task, goals: list[Goal]) -> None:
         st.rerun()
 
 
+@st.dialog(t("タスクを削除"))
+def _task_delete_dialog(task: Task) -> None:
+    st.text(task.title)
+    record_days = task_service.get_record_days(user_id, task.task_id)
+    if record_days:
+        st.warning(
+            t(
+                "このタスクの実績{n}日分も一緒に消え、進捗とダッシュボードの集計から除かれます。"
+                "実績を残して一覧から隠すだけなら、「編集」の「アーカイブする」を使ってください。",
+                n=record_days,
+            )
+        )
+    confirmed = st.checkbox(
+        t("本当に削除しますか?(元に戻せません)"), key=f"task_delete_confirm_{task.task_id}"
+    )
+    if st.button(t("削除する"), key=f"task_delete_submit_{task.task_id}", width="stretch"):
+        if not confirmed:
+            st.warning(t("削除するには「本当に削除しますか?」にチェックを入れてください。"))
+        else:
+            task_service.delete_task(user_id, task.task_id)
+            st.success(t("削除しました。"))
+            st.rerun()
+
+
 def _render_task_row(task: Task, *, goal: Goal | None) -> None:
     progress_text = ""
     if task.log_type == TaskLogType.COUNT_AND_DURATION and goal is not None:
@@ -228,10 +252,13 @@ def _render_task_row(task: Task, *, goal: Goal | None) -> None:
         matched = next((p for p in progresses if p.task.task_id == task.task_id), None)
         if matched is not None:
             progress_text = f" — {format_task_progress(matched)}"
-    col1, col2 = st.columns([4, 1])
+    col1, col2 = st.columns([3, 1])
     col1.write(f"・{task.title}{progress_text}")
-    if col2.button(t("編集"), key=f"task_row_edit_{task.task_id}", width="stretch"):
-        _task_edit_dialog(task, goals_all)
+    with col2.container(horizontal=True):
+        if st.button(t("編集"), key=f"task_row_edit_{task.task_id}", width="stretch"):
+            _task_edit_dialog(task, goals_all)
+        if st.button(t("削除"), key=f"task_row_delete_{task.task_id}", width="stretch"):
+            _task_delete_dialog(task)
 
 
 prefetch(

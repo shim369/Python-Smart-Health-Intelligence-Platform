@@ -46,3 +46,10 @@ class SqlAlchemyDailyPlanItemRepository:
             )
             for task_id in task_ids
         )
+
+    def delete_by_task(self, user_id: UUID, task_id: UUID) -> None:
+        self._session.execute(
+            delete(DailyPlanItemORM).where(
+                DailyPlanItemORM.user_id == user_id, DailyPlanItemORM.task_id == task_id
+            )
+        )
