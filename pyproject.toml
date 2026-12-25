@@ -7,12 +7,13 @@ requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.19.1",
     "authlib>=1.8.0",
-    "google-genai>=2.18.1",
+    "google-genai>=3.0.0",
     "lightgbm>=4.7.0",
     "mlflow>=3.15.1",
     "psycopg[binary]>=3.3.4",
     "pydantic>=2.13.4",
     "python-dotenv>=1.2.3",
+    "scipy>=1.18.1",
     "sqlalchemy>=2.0.52",
     "streamlit>=1.50.0",
 ]
@@ -53,6 +54,10 @@ indent-style = "space"
 [tool.mypy]
 python_version = "3.13"
 strict = true
+
+[[tool.mypy.overrides]]
+module = ["scipy.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
