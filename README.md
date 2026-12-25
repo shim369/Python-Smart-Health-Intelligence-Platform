@@ -2,27 +2,14 @@
 
 **English** | [日本語](README.ja.md)
 
+![Login screen: a day drawn as a half circle from evening to evening, with dinner, sleep, breakfast, lunch and a workout placed at their times](docs/images/login.png)
+
 A web application that records health data (meals, workouts, sleep, weight, condition), study/portfolio-development/work logs (tracked per long-term goal/task), and a shopping memo, all in a daily PDCA (Plan/Do/Check/Act) format, and supports health management by combining Feature Engineering, rule-based analysis, AI recipe generation, and machine-learning prediction.
 
 See below for the detailed design (documents are in Japanese).
 
 - [docs/requirements.md](docs/requirements.md) — Requirements definition (ER diagram / database design in section 14.1)
 - [docs/architecture.md](docs/architecture.md) — Architecture design
-
-## Key features
-
-- **"Today" page**: Complete one day's record in PDCA order, split into four tabs — Plan, Records, Reflection, Change for tomorrow. A large 24-hour band under the date shows that day's sleep, meals and workouts. Sleep, condition (5 axes), meals, workouts (session/exercise/set structure), study/PF-dev/work, and a shopping memo are all recorded here.
-- **Goal & Task management**: Attach tasks to long-term goals, select them daily in the "Today" page's Plan step, and track progress. Study/PF-dev/work tasks record quantity/duration/memo; diet-policy/exercise-goal/sleep-goal tasks are just selected, with the actual record still living in the existing domains (MealLog/WorkoutLog/SleepLog).
-- **Learning log** (exam study, portfolio development, research, career/product strategy — the input fields change per category). Recorded in the "Today" page's Records tab.
-- **Dashboard**: a headline describing last night's sleep, a 24-hour band that lines up sleep, meals and workouts in one row per day (18:00 to 18:00), and a summary of the health score, sleep over the period and today's plan. Below them are charts of sleep/condition, meals, study/work time, workouts (max weight per strength exercise over time, cardio time by exercise), stacked one per row, with a selectable period (last 7 / 30 days; defaults to 7). Sleep is counted on the day you woke up, the same rule the "Ask AI" page uses (it used to be the day you went to bed).
-- **AI recipe generation** via the Gemini API (enter ingredients → get a recipe suggestion written in the UI language, results are cached). Past recipes are listed as collapsible accordions and can be deleted. Ingredients from a generated recipe can be appended to the "Today" page's shopping memo with one tap.
-- **"Ask AI" page**: ask questions about your meal, workout and sleep logs in Japanese or English. An AI agent picks and runs analysis tools, then answers with charts, findings and evidence (tools used, period, number of records). Numbers and significance are decided in code; the LLM only interprets the question and explains the result. Database access is read-only. Your question and the log data needed to answer it are sent to the Gemini API (not medical advice).
-- AI estimates calories/PFC from a free-text description of what you ate (assists meal logging).
-- Quick entry via "same as last time" / frequently-used templates & keywords, plus bulk log import from CSV files (rows identical to an existing log are skipped automatically to prevent double imports).
-- **i18n**: switch the UI between Japanese and English (persisted per user in the DB). A new user's initial language is detected from the browser's `Accept-Language`; the login screen itself is always shown in English.
-- Multi-user web app with Google OAuth (OIDC, via `st.login()`) login (data isolated per user).
-- **Health Score** (a proprietary metric, not intended for medical diagnosis) and rule-based improvement suggestions (Recommendation Engine) — the score is shown on the Dashboard, and the suggestions are used in answers on the "Ask AI" page (see [Known limitations](#known-limitations)).
-- ML pipeline for weight-change prediction using LightGBM (compared against a rule-based baseline; only enabled once it meets the adoption criteria, otherwise falls back to rule-based).
 
 ## Screenshots
 
@@ -39,6 +26,21 @@ Captured with demo data (not real records).
 | Ask AI |
 |---|
 | ![Ask AI page](docs/images/insight_en.png) |
+
+## Key features
+
+- **"Today" page**: Complete one day's record in PDCA order, split into four tabs — Plan, Records, Reflection, Change for tomorrow. A large 24-hour band under the date shows that day's sleep, meals and workouts. Sleep, condition (5 axes), meals, workouts (session/exercise/set structure), study/PF-dev/work, and a shopping memo are all recorded here.
+- **Goal & Task management**: Attach tasks to long-term goals, select them daily in the "Today" page's Plan step, and track progress. Study/PF-dev/work tasks record quantity/duration/memo; diet-policy/exercise-goal/sleep-goal tasks are just selected, with the actual record still living in the existing domains (MealLog/WorkoutLog/SleepLog).
+- **Learning log** (exam study, portfolio development, research, career/product strategy — the input fields change per category). Recorded in the "Today" page's Records tab.
+- **Dashboard**: a headline describing last night's sleep, a 24-hour band that lines up sleep, meals and workouts in one row per day (18:00 to 18:00), and a summary of the health score, sleep over the period and today's plan. Below them are charts of sleep/condition, meals, study/work time, workouts (max weight per strength exercise over time, cardio time by exercise), stacked one per row, with a selectable period (last 7 / 30 days; defaults to 7). Sleep is counted on the day you woke up, the same rule the "Ask AI" page uses (it used to be the day you went to bed).
+- **AI recipe generation** via the Gemini API (enter ingredients → get a recipe suggestion written in the UI language, results are cached). Past recipes are listed as collapsible accordions and can be deleted. Ingredients from a generated recipe can be appended to the "Today" page's shopping memo with one tap.
+- **"Ask AI" page**: ask questions about your meal, workout and sleep logs in Japanese or English. An AI agent picks and runs analysis tools, then answers with charts, findings and evidence (tools used, period, number of records). Numbers and significance are decided in code; the LLM only interprets the question and explains the result. Database access is read-only. Your question and the log data needed to answer it are sent to the Gemini API (not medical advice).
+- AI estimates calories/PFC from a free-text description of what you ate (assists meal logging).
+- Quick entry via "same as last time" / frequently-used templates & keywords, plus bulk log import from CSV files (rows identical to an existing log are skipped automatically to prevent double imports).
+- **i18n**: switch the UI between Japanese and English (persisted per user in the DB). A new user's initial language is detected from the browser's `Accept-Language`; the login screen itself is always shown in English.
+- Multi-user web app with Google OAuth (OIDC, via `st.login()`) login (data isolated per user).
+- **Health Score** (a proprietary metric, not intended for medical diagnosis) and rule-based improvement suggestions (Recommendation Engine) — the score is shown on the Dashboard, and the suggestions are used in answers on the "Ask AI" page (see [Known limitations](#known-limitations)).
+- ML pipeline for weight-change prediction using LightGBM (compared against a rule-based baseline; only enabled once it meets the adoption criteria, otherwise falls back to rule-based).
 
 ## Tech stack
 

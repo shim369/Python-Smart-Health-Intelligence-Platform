@@ -1,9 +1,9 @@
 """ログインページ。
 
 未認証時に`streamlit_app.py`のルーターから唯一表示されるページ。
-上部にヘッダー(左端: ロゴ、右端: ログインボタン)、その下にヒーロー画像を
-配置する。Googleアカウントでのログイン(`st.login()`)ボタンを表示するのみで、
-ログイン成功後のUser取得/作成・許可リストチェックは`streamlit_app.py`側で行う。
+ダッシュボードの「24時間の帯」を半円に曲げた空を画面いっぱいに描き、その内側に
+見出しとGoogleアカウントでのログイン(`st.login()`)ボタンを置く。ログイン成功後の
+User取得/作成・許可リストチェックは`streamlit_app.py`側で行う。
 
 ログイン画面には言語切り替えを置かない。`st.login()`はOAuthプロバイダを
 経由するリダイレクトを伴い、戻ってきた時点でst.session_stateがリセット
@@ -20,16 +20,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import streamlit as st  # noqa: E402
+from components.login_sky import render_login_sky  # noqa: E402
 
-_HERO_IMAGE = Path(__file__).resolve().parents[2] / "docs" / "images" / "hero-trajectory-dashed.svg"
+render_login_sky()
 
-with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
-    st.markdown("### :material/monitor_heart: Smart Health Intelligence Platform")
+with st.container(key="login-brand"):
+    st.markdown(":material/monitor_heart: Smart Health Intelligence Platform")
+
+with st.container(key="login-panel", horizontal_alignment="center"):
+    st.title("See how your evening shapes your sleep", anchor=False, text_alignment="center")
+    st.markdown(
+        "Log meals, sleep and workouts, then ask what your days have in common.",
+        text_alignment="center",
+    )
     if not st.user.get("is_logged_in", False):
-        st.button("Login", on_click=st.login, type="primary")
-
-with st.container(key="login-hero"):
-    st.image(str(_HERO_IMAGE), width="stretch")
+        st.button("Continue with Google", on_click=st.login, type="primary")
+    st.caption("Invite only. Use an approved Google account.", text_alignment="center")
 
 if not st.user.get("is_logged_in", False):
     st.stop()

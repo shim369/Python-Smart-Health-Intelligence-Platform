@@ -258,6 +258,7 @@ flowchart LR
 * **基本の配色とフォント**: `.streamlit/config.toml`(グラフの系列色も含む)。フォントは`app/static/`から配信し、外部には取りに行かない。
 * **テーマで表せない部分**: `app/components/theme.py`のCSS。ルーターが全ページの描画前に1回適用する。文字色は面ごとのCSS変数(`--fg`など)で切り替えるため、明るい面を増やすときは変数を定義するセレクタに加える。CSSはStreamlitの`data-testid`と`st-key-*`に依存するので、Streamlitを更新したら全ページの表示を確認する。
 * **24時間の帯**: `app/components/day_band.py`。前半が位置の計算(純粋関数)、後半がHTMLの生成。
+* **ログイン画面**: `app/components/login_sky.py`。帯と同じ時間の並びを半円に曲げた背景で、置いてあるのは見本の1日(ユーザーの記録ではない)。
 
 帯の時間の決まりは次のとおり。
 
