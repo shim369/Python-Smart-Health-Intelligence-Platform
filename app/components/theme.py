@@ -5,7 +5,7 @@
 
 CSSはStreamlitが出力するHTMLの`data-testid`と、`key`から作られる`st-key-*`
 クラスに依存する。どちらもStreamlitの更新で変わりうるため、更新したときは
-全ページの表示を確認すること(Streamlit 1.62.0で確認)。依存先は次のとおり。
+全ページの表示を確認すること(Streamlit 1.69.0で確認)。依存先は次のとおり。
 
 - ページの枠: stApp / stHeader / stMainBlockContainer / stBottom
 - 上部メニュー: stTopNavLink(スマホ幅ではstSidebarに切り替わる)
@@ -238,7 +238,7 @@ hr {
     color: #161d3a !important;
 }
 [data-testid="stCheckbox"] label[data-selected="true"] > div:has(> svg),
-[data-testid="stRadioOption"][data-selected="true"] > div > div > div:first-child {
+[data-testid="stRadioOption"][data-selected="true"] > div > div:not([data-testid]) {
     background-color: var(--mark) !important;
     border-color: var(--mark) !important;
 }
