@@ -197,15 +197,9 @@ def _line_chart(
     y_title: str,
     key: str,
     caption: str,
-    integer_y: bool = False,
     connect_gaps: bool = False,
 ) -> None:
-    """`integer_y=True`で、y軸の目盛りを整数のみにする(体調スコア等、
-    値自体は1〜5の整数だが、1日に複数回記録した日はその日の平均を
-    プロットするため点の位置は小数になり得る値用。目盛りだけを整数に
-    揃え、点・線の位置(実際の平均値)自体は変えない)。
-
-    `connect_gaps=True`で、記録の無い日(None)を飛ばして前後の点を線で
+    """`connect_gaps=True`で、記録の無い日(None)を飛ばして前後の点を線で
     結ぶ(筋トレ種目の重量等、数日おきにしか記録しない値用。既定では
     Noneの日で線が途切れ、点が孤立して推移が読み取れないため)。
     x軸には記録の無い日も含めて表示期間の全日付を並べる。
@@ -223,7 +217,6 @@ def _line_chart(
     )
     if connect_gaps:
         df = df.dropna(subset=[y_title])
-    y_axis = alt.Axis(tickMinStep=1, format="d") if integer_y else alt.Axis()
     encode_kwargs: dict[str, object] = {
         "x": alt.X(
             f"{date_col}:N",
@@ -232,7 +225,7 @@ def _line_chart(
             axis=alt.Axis(labelAngle=_LABEL_ANGLE),
             scale=alt.Scale(domain=_DATE_LABELS),
         ),
-        "y": alt.Y(f"{y_title}:Q", axis=y_axis, scale=alt.Scale(zero=not connect_gaps)),
+        "y": alt.Y(f"{y_title}:Q", scale=alt.Scale(zero=not connect_gaps)),
     }
     if len(series) > 1:
         encode_kwargs["color"] = alt.Color(
@@ -242,6 +235,82 @@ def _line_chart(
     with st.container(border=True, key=f"dashboard-chart-{key}"):
         st.caption(caption)
         st.altair_chart(chart, width="stretch")
+
+
+_GOOD_SCORE_COLORS = ["#d5dbf3", "#a9b4e2", "#7c8acd", "#4a5bb5", "#2b3b78"]
+_BAD_SCORE_COLORS = ["#f3d5df", "#e0a3b8", "#c87491", "#a8436a", "#6f2444"]
+
+
+def _condition_heatmap(series: dict[str, list[float | None]], *, higher_is_worse: set[str]) -> None:
+    """体調スコアを「行=項目、列=日」のマス目で表示する。
+
+    1〜5の整数を6項目重ねた折れ線は、同じ高さで線が重なって読めないため。
+    高いほどつらい項目(`higher_is_worse`)は別の色にする。マスが狭いときは
+    数字を省く(マスに触れると、日付・項目・点数が出る)。
+    """
+    date_col, indicator_col, score_col = t("日付"), t("指標"), t("スコア")
+    df = pd.DataFrame(
+        {
+            date_col: [label for _ in series for label in _DATE_LABELS],
+            indicator_col: [name for name in series for _ in _DATE_LABELS],
+            score_col: pd.Series([v for vs in series.values() for v in vs], dtype="float64"),
+        }
+    )
+    df["shown"] = [t("記録なし") if pd.isna(v) else f"{v:.3g}" for v in df[score_col]]
+    df["worse"] = df[indicator_col].isin(higher_is_worse)
+    base = alt.Chart(df).encode(
+        x=alt.X(
+            f"{date_col}:N",
+            title=None,
+            scale=alt.Scale(domain=_DATE_LABELS, paddingInner=0.08, paddingOuter=0),
+            axis=alt.Axis(labelAngle=_LABEL_ANGLE, ticks=False, domain=False, labelOverlap=True),
+        ),
+        y=alt.Y(
+            f"{indicator_col}:N",
+            title=None,
+            scale=alt.Scale(domain=list(series), paddingInner=0.12, paddingOuter=0),
+            axis=alt.Axis(ticks=False, domain=False, labelFontSize=13),
+        ),
+        tooltip=[date_col, indicator_col, alt.Tooltip("shown:N", title=score_col)],
+    )
+    recorded = base.transform_filter(f"isValid(datum['{score_col}'])")
+
+    def cells(worse: bool, colors: list[str]) -> alt.Chart:
+        return (
+            recorded.transform_filter(alt.datum.worse == worse)
+            .mark_rect(cornerRadius=3)
+            .encode(
+                color=alt.Color(
+                    f"{score_col}:Q",
+                    scale=alt.Scale(domain=[1, 2, 3, 4, 5], range=colors),
+                    legend=None,
+                )
+            )
+        )
+
+    empty = base.mark_rect(cornerRadius=3, fill="transparent", stroke="#c5cbe3")
+    numbers = recorded.mark_text(
+        fontSize=13, opacity=alt.expr("bandwidth('x') >= 18 ? 1 : 0")
+    ).encode(
+        text=alt.Text(f"{score_col}:Q", format=".1~f"),
+        color=alt.condition(
+            f"datum['{score_col}'] >= 3.5", alt.value("#ffffff"), alt.value("#161d3a")
+        ),
+    )
+    chart = (
+        alt.layer(empty, cells(False, _GOOD_SCORE_COLORS), cells(True, _BAD_SCORE_COLORS), numbers)
+        .resolve_scale(color="independent")
+        .properties(height=280)
+    )
+    with st.container(border=True, key="dashboard-chart-condition"):
+        st.caption(t("体調スコア(1〜5)"))
+        st.altair_chart(chart, width="stretch")
+        st.caption(
+            t(
+                "色が濃いほど点数が高い日です。青は高いほど良好、"
+                "赤は高いほどつらいことを表します。枠だけの日は記録がありません。"
+            )
+        )
 
 
 # ============================================================
@@ -263,40 +332,19 @@ _bar_chart(
 )
 
 health_logs = get_health_service().list_health_logs(user_id)
-_line_chart(
+_condition_heatmap(
     {
-        t("総合"): group_average_by_date(
-            health_logs,
-            lambda h: jst_date_of(h.recorded_at),
-            lambda h: h.condition_score,
-            _DAYS,
-        ),
-        t("朝"): group_average_by_date(
-            health_logs,
-            lambda h: jst_date_of(h.recorded_at),
-            lambda h: h.morning_condition,
-            _DAYS,
-        ),
-        t("夜"): group_average_by_date(
-            health_logs,
-            lambda h: jst_date_of(h.recorded_at),
-            lambda h: h.evening_condition,
-            _DAYS,
-        ),
-        t("メンタル"): group_average_by_date(
-            health_logs, lambda h: jst_date_of(h.recorded_at), lambda h: h.mental_score, _DAYS
-        ),
-        t("疲労"): group_average_by_date(
-            health_logs, lambda h: jst_date_of(h.recorded_at), lambda h: h.fatigue_score, _DAYS
-        ),
-        t("ストレス"): group_average_by_date(
-            health_logs, lambda h: jst_date_of(h.recorded_at), lambda h: h.stress_score, _DAYS
-        ),
+        name: group_average_by_date(health_logs, lambda h: jst_date_of(h.recorded_at), score, _DAYS)
+        for name, score in (
+            (t("総合"), lambda h: h.condition_score),
+            (t("朝"), lambda h: h.morning_condition),
+            (t("夜"), lambda h: h.evening_condition),
+            (t("メンタル"), lambda h: h.mental_score),
+            (t("疲労"), lambda h: h.fatigue_score),
+            (t("ストレス"), lambda h: h.stress_score),
+        )
     },
-    y_title=t("スコア"),
-    key="condition",
-    caption=t("体調スコア(1〜5)"),
-    integer_y=True,
+    higher_is_worse={t("疲労"), t("ストレス")},
 )
 
 weight_logs = get_weight_service().list_weight_logs(user_id)

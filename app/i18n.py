@@ -103,6 +103,11 @@ TRANSLATIONS: dict[str, str] = {
     "夜": "Evening",
     "メンタル": "Mental",
     "疲労": "Fatigue",
+    "色が濃いほど点数が高い日です。青は高いほど良好、"
+    "赤は高いほどつらいことを表します。枠だけの日は記録がありません。": (
+        "Darker means a higher score. Blue: higher is better. Red: higher is worse. "
+        "Outlined cells have no record."
+    ),
     "ストレス": "Stress",
     "スコア": "Score",
     "体重(kg)": "Weight (kg)",
