@@ -317,10 +317,8 @@ def build_day_rows(
 
 def mean_display(name: str, mean: float | None, locale: str = "ja") -> tuple[float | None, str]:
     """平均値の(表示値, 単位)。0/1のフラグ指標の平均は「該当した日の割合」なので%で見せる。"""
-    if mean is None:
-        return None, metric_display(name, locale)[1]
     m = METRICS.get(name)
     if m is not None and m.kind == "flag":
-        return round(mean * 100, 1), "%"
+        return None if mean is None else round(mean * 100, 1), "%"
     divisor, unit = metric_display(name, locale)
-    return round(mean / divisor, 2), unit
+    return None if mean is None else round(mean / divisor, 2), unit

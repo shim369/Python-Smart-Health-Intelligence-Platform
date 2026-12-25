@@ -117,6 +117,7 @@ def test_threshold_conditions_are_written_in_the_display_unit() -> None:
 
 def test_flag_means_are_shown_as_percentages() -> None:
     assert mean_display("prev_day_late_meal", 0.81) == (81.0, "%")
+    assert mean_display("prev_day_late_meal", None) == (None, "%")  # グラフの単位に使う
     assert mean_display("sleep_duration_min", 450.0) == (7.5, "時間")
     assert mean_display("sleep_duration_min", 450.0, "en") == (7.5, "h")
     assert metric_display("same_day_weight_kg") == (1.0, "kg")

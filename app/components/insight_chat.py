@@ -231,8 +231,7 @@ def render_answer(answer: AgentAnswer, *, key: str) -> None:
     locale = current_locale().value
     for i, execution in enumerate(answer.tool_trace):
         _render_comparison_band(execution, key=f"{key}-{i}")
-    with st.container(key=f"insight-text-{key}"):
-        st.markdown(answer.text)
+    st.markdown(answer.text)
 
     charts = [c for execution in answer.tool_trace for c in execution.charts]
     for i, chart in enumerate(localize(charts, locale)):

@@ -243,11 +243,6 @@ hr {
     border-color: var(--mark) !important;
 }
 
-/* ---- AIの回答 ---- 1行が長くなりすぎないようにする。 */
-[class*="st-key-insight-text-"] {
-    max-width: 48rem;
-}
-
 /* ---- 今日: 左にフォーム、右に一覧 ---- 幅が狭いときは縦に並べる。 */
 @media (max-width: 1023px) {
     [class*="st-key-record-"] > [data-testid="stLayoutWrapper"]
