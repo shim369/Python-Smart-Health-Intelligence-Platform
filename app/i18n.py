@@ -72,6 +72,17 @@ TRANSLATIONS: dict[str, str] = {
     "ログインしてください。": "Please log in.",
     # --- pages/login.py ---
     "このアプリは招待制です。": "This app is invite-only.",
+    # --- components/day_band.py ---
+    "夕食": "Dinner",
+    "記録なし": "no record",
+    "{hour}時": "{hour}:00",
+    "{hours}時間": "{hours}h",
+    "{hours}時間{minutes}分": "{hours}h {minutes}m",
+    "月,火,水,木,金,土,日": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
+    "、": ", ",
+    "18時から翌18時までの睡眠・食事・運動。睡眠時間: {days}": (
+        "Sleep, meals and workouts from 18:00 to 18:00 the next day. Sleep duration: {days}"
+    ),
     # --- pages/dashboard.py ---
     "表示期間": "Period",
     "直近{days}日間": "Last {days} days",
