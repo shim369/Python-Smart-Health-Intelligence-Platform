@@ -257,6 +257,10 @@ hr {
     }
 }
 
+/* ログイン画面の飾り画像。全画面表示のボタンが上にはみ出し、すぐ上の
+   Loginボタンのクリックを奪うため出さない。 */
+.st-key-login-hero [data-testid="stElementToolbar"] { display: none; }
+
 /* ---- キーボード操作の枠 ---- */
 [data-testid="stTextInputRootElement"]:focus-within,
 [data-testid="stNumberInputContainer"]:focus-within,
