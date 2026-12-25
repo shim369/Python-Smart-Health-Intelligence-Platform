@@ -103,7 +103,7 @@ with headline_area:
     headline = build_headline(_TODAY, sleep_logs=sleep_logs, meal_logs=meal_logs)
     st.title(headline or t("昨夜の睡眠はまだ記録されていません。"))
     if headline is None:
-        st.page_link("pages/today.py", label=t("「今日」ページで記録する"))
+        st.page_link("views/today.py", label=t("「今日」ページで記録する"))
 
 band_rows = build_band_rows(
     _DAYS, sleep_logs=sleep_logs, meal_logs=meal_logs, workout_logs=workout_logs
@@ -147,7 +147,7 @@ with plan_col:
         st.text(title)
     if not planned:
         st.write(t("まだ計画がありません。"))
-        st.page_link("pages/today.py", label=t("「今日」ページで計画する"))
+        st.page_link("views/today.py", label=t("「今日」ページで計画する"))
 _DATE_LABELS = [d.strftime("%m/%d") for d in _DAYS]
 # 表示日数が多いほど日付ラベルが重なるため、その場合は斜めにする。
 _LABEL_ANGLE = 0 if selected_period <= 7 else -45

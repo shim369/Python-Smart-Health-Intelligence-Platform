@@ -1,4 +1,4 @@
-"""長期目標管理画面(app/pages/goals.py)で使う、Streamlit非依存の
+"""長期目標管理画面(app/views/goals.py)で使う、Streamlit非依存の
 純粋関数・ラベル定義。
 
 requirements.md 4.4節のカテゴリ・進捗表示に対応する。

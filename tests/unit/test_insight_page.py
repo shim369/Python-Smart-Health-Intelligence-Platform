@@ -42,7 +42,7 @@ def _login(at: AppTest, user_id: UUID, locale: Locale = Locale.JA) -> AppTest:
 
 
 def _page() -> AppTest:
-    return AppTest.from_file(str(_APP_DIR / "pages" / "insight.py"), default_timeout=30)
+    return AppTest.from_file(str(_APP_DIR / "views" / "insight.py"), default_timeout=30)
 
 
 def test_example_and_follow_up_are_asked_once_for_the_logged_in_user(agent: StubAgent) -> None:

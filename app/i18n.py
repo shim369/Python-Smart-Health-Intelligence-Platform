@@ -70,7 +70,7 @@ TRANSLATIONS: dict[str, str] = {
     "言語": "Language",
     "ログアウト": "Log out",
     "ログインしてください。": "Please log in.",
-    # --- pages/login.py ---
+    # --- views/login.py ---
     "このアプリは招待制です。": "This app is invite-only.",
     # --- components/day_band.py ---
     "朝食": "Breakfast",
@@ -91,7 +91,7 @@ TRANSLATIONS: dict[str, str] = {
     "18時から翌18時までの睡眠・食事・運動。睡眠時間: {days}": (
         "Sleep, meals and workouts from 18:00 to 18:00 the next day. Sleep duration: {days}"
     ),
-    # --- pages/dashboard.py ---
+    # --- views/dashboard.py ---
     "表示期間": "Period",
     "直近{days}日間": "Last {days} days",
     "指標": "Metric",
@@ -129,7 +129,7 @@ TRANSLATIONS: dict[str, str] = {
     "直近{days}日間の筋トレ(重量あり)の記録がありません。": (
         "No weighted strength training records in the past {days} days."
     ),
-    # --- pages/recipe.py ---
+    # --- views/recipe.py ---
     "AIレシピ": "AI Recipes",
     "レシピを生成する": "Generate a recipe",
     "使いたい食材(改行またはカンマ区切り)": "Ingredients to use (one per line or comma-separated)",
@@ -167,7 +167,7 @@ TRANSLATIONS: dict[str, str] = {
     "累計{hours}時間": "Total {hours}h",
     "累計{minutes}分": "Total {minutes}m",
     "まだ記録がありません": "No records yet",
-    # --- pages/goals.py ---
+    # --- views/goals.py ---
     "タイトル": "Title",
     "カテゴリ": "Category",
     "期限を設定する": "Set a deadline",
@@ -210,7 +210,7 @@ TRANSLATIONS: dict[str, str] = {
         "You can link them to a goal later via Edit."
     ),
     "未分類のタスクはありません。": "No unassigned tasks.",
-    # --- pages/csv_import.py ---
+    # --- views/csv_import.py ---
     "睡眠": "Sleep",
     "体重": "Weight",
     "体調": "Condition",
@@ -325,7 +325,7 @@ TRANSLATIONS: dict[str, str] = {
     "記入済み": "done",
     "途中": "in progress",
     "未記入": "not filled in",
-    # --- pages/today.py ---
+    # --- views/today.py ---
     "日付": "Date",
     "時刻": "Time",
     "メモ(任意)": "Memo (optional)",

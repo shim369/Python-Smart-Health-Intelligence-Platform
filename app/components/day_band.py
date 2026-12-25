@@ -330,6 +330,8 @@ def _now_html(now: NowMark) -> str:
 
 def _row_html(row: BandRow, *, with_text: bool, show_date: bool, large: bool = False) -> str:
     parts: list[str] = []
+    if row.now is not None:
+        parts.append(_now_html(row.now))  # 印や文字の下に描くため、最初に置く
     if show_date:
         if row.label is not None:
             name = escape(row.label)
@@ -375,8 +377,6 @@ def _row_html(row: BandRow, *, with_text: bool, show_date: bool, large: bool = F
                 parts.append(_label_html(_meal_interval(meal), f"{t('夕食')} {meal.at}", occupied))
         for workout in row.workouts:
             parts.append(_label_html(_workout_interval(workout), _workout_text(workout), occupied))
-    if row.now is not None:
-        parts.append(_now_html(row.now))
 
     short = " db-short" if row.is_short_sleep else ""
     return f'<div class="db-row{short}">{"".join(parts)}</div>'

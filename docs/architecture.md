@@ -135,7 +135,7 @@ Domain LayerとAI/ML Layerはいずれも永続化が必要な場合、Repositor
 ```text
 app/
 ├── streamlit_app.py
-├── pages/
+├── views/
 └── components/
 ```
 
@@ -404,7 +404,7 @@ Timeout / 429 Rate Limit / 503 Service Unavailable / Validation Error / その�
 
 ```mermaid
 flowchart LR
-    UI["pages/insight.py"] -->|"user_id, 質問"| Loop["loop.py"]
+    UI["views/insight.py"] -->|"user_id, 質問"| Loop["loop.py"]
     Loop <-->|"質問・ツール結果"| LLM[LLMProvider]
     Loop -->|"user_id, 引数"| Tools[ToolRegistry]
     Tools --> Data[InsightDataService]
@@ -750,7 +750,7 @@ Python-Smart-Health-Intelligence-Platform/
 │   ├── auth_guard.py          # 認証ガード・言語切り替えUI
 │   ├── i18n.py                # 6.6節
 │   ├── services.py            # DIコンテナ(Service/UoWの組み立て)・読み取りキャッシュ・prefetch(7.4節)
-│   ├── pages/                 # login / dashboard / today / insight / goals / csv_import / recipe
+│   ├── views/                 # login / dashboard / today / insight / goals / csv_import / recipe
 │   └── components/
 │
 ├── tests/

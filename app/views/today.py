@@ -111,6 +111,40 @@ user_id = auth_state.require_user_id()
 
 _MAX_HISTORY_ROWS = 30
 
+# 保存後に入力欄を空へ戻すための値。session_stateから消すだけでは、ブラウザ側が
+# 直前の値を表示し続けて二重登録の元になるため、空の値を明示的に入れる。
+# 描画済みの入力欄には書き込めないので、次の実行の先頭で反映する。
+_FORM_RESET_KEY = "today_form_reset"
+_BLANK_MEAL_FORM: dict[str, object] = {
+    "today_meal_description": "",
+    "today_meal_type_input": next(iter(MealType)),
+    "today_meal_calories_input": 0.0,
+    "today_meal_protein_input": 0.0,
+    "today_meal_fat_input": 0.0,
+    "today_meal_carb_input": 0.0,
+    "today_meal_memo": "",
+}
+_BLANK_LEARNING_FORM: dict[str, object] = {
+    "today_learning_category_input": next(iter(LearningCategory)),
+    "today_learning_location_input": None,
+    "today_learning_content_input": "",
+    "today_learning_breakdown_text": "",
+    "today_learning_duration_hours": 0,
+    "today_learning_duration_minutes_input": 0,
+    "today_learning_duration_hours_career": 0.0,
+    "today_learning_keywords_text": "",
+    "today_learning_notes_text": "",
+}
+_FORM_DATE_KEYS = (
+    "today_sleep_bedtime_date",
+    "today_sleep_wake_date",
+    "today_weight_date",
+    "today_health_date",
+    "today_meal_date",
+    "today_workout_date",
+    "today_learning_date",
+)
+
 daily_journal_service = get_daily_journal_service()
 task_service = get_task_service()
 meal_service = get_meal_service()
@@ -350,14 +384,14 @@ def _workout_edit_dialog(log: WorkoutLog) -> None:
 
 @st.fragment
 def _render_workout_new_record_section(
-    all_workout_logs: list[WorkoutLog], journal_date_value: date
+    all_workout_logs: list[WorkoutLog],
 ) -> None:
     if "today_workout_entries" not in st.session_state:
         st.session_state["today_workout_entries"] = [_new_workout_entry()]
 
     exercise_templates = frequent_exercise_templates(all_workout_logs)
 
-    workout_date = st.date_input(t("日付"), value=journal_date_value, key="today_workout_date")
+    workout_date = st.date_input(t("日付"), key="today_workout_date")
     workout_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_workout_time")
 
     quick_workout_col1, quick_workout_col2 = st.columns([1, 2])
@@ -790,7 +824,7 @@ def _learning_edit_dialog(log: LearningLog) -> None:
 
 @st.fragment
 def _render_learning_new_record_section(
-    all_learning_logs: list[LearningLog], journal_date_value: date
+    all_learning_logs: list[LearningLog],
 ) -> None:
     """新規記録フォームをフラグメント化し、内容・キーワード等の入力による
     再実行をこのフラグメント内に留める(運動タブと同じ理由で動的な
@@ -826,7 +860,7 @@ def _render_learning_new_record_section(
         st.session_state["today_learning_notes_text"] = join_lines_list(last_learning_log.notes)
         st.rerun(scope="fragment")
 
-    learning_date = st.date_input(t("日付"), value=journal_date_value, key="today_learning_date")
+    learning_date = st.date_input(t("日付"), key="today_learning_date")
     learning_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_learning_time")
     learning_location = st.selectbox(
         t("場所"),
@@ -892,18 +926,7 @@ def _render_learning_new_record_section(
             notes=learning_fields["notes"],
         )
         learning_service.record_learning_log(learning_log)
-        for key_name in (
-            "today_learning_category_input",
-            "today_learning_location_input",
-            "today_learning_content_input",
-            "today_learning_breakdown_text",
-            "today_learning_duration_hours",
-            "today_learning_duration_minutes_input",
-            "today_learning_duration_hours_career",
-            "today_learning_keywords_text",
-            "today_learning_notes_text",
-        ):
-            st.session_state.pop(key_name, None)
+        st.session_state[_FORM_RESET_KEY] = _BLANK_LEARNING_FORM
         st.success(t("学習記録を保存しました。"))
         st.rerun()
 
@@ -911,6 +934,20 @@ def _render_learning_new_record_section(
 # ============================================================
 # ページ本体
 # ============================================================
+def _sync_form_dates(day: date) -> None:
+    """新規記録フォームの日付を、表示中の日付に合わせる。
+
+    日付欄は一度表示されると初期値の変更を受け付けないため、前後の日へ移動
+    したときに合わせ直さないと、別の日の記録として保存されてしまう。
+    同じ日を見ている間は、ユーザーが選び直した日付を保つ。
+    """
+    moved = st.session_state.get("today_form_dates_for") != day
+    for key in _FORM_DATE_KEYS:
+        if moved or key not in st.session_state:
+            st.session_state[key] = day
+    st.session_state["today_form_dates_for"] = day
+
+
 def _record_columns(name: str) -> list[DeltaGenerator]:
     """左に入力フォーム、右にその日の記録一覧を並べる列(スマホでは縦に並ぶ)。"""
     return st.container(key=f"record-{name}").columns([3, 2], gap="large")
@@ -924,6 +961,8 @@ if "today_journal_date" not in st.session_state:
     st.session_state["today_journal_date"] = jst_today()
 
 journal_date: date = st.session_state["today_journal_date"]
+st.session_state.update(st.session_state.pop(_FORM_RESET_KEY, {}))
+_sync_form_dates(journal_date)
 with (
     st.container(key="page-headline"),
     st.container(horizontal=True, vertical_alignment="center"),
@@ -1119,11 +1158,9 @@ with sleep_condition_tab:
     sleep_form_col, sleep_list_col = _record_columns("sleep")
     with sleep_form_col:
         with st.form("today_sleep_form"):
-            bedtime_date = st.date_input(
-                t("就寝日"), value=journal_date, key="today_sleep_bedtime_date"
-            )
+            bedtime_date = st.date_input(t("就寝日"), key="today_sleep_bedtime_date")
             bedtime_time = st.time_input(t("就寝時刻"), key="today_sleep_bedtime_time")
-            wake_date = st.date_input(t("起床日"), value=journal_date, key="today_sleep_wake_date")
+            wake_date = st.date_input(t("起床日"), key="today_sleep_wake_date")
             wake_time_value = st.time_input(t("起床時刻"), key="today_sleep_wake_time")
             submitted_sleep = st.form_submit_button(t("睡眠記録を保存する"), type="primary")
 
@@ -1180,7 +1217,7 @@ with sleep_condition_tab:
     weight_form_col, weight_list_col = _record_columns("weight")
     with weight_form_col:
         with st.form("today_weight_form"):
-            weight_date = st.date_input(t("日付"), value=journal_date, key="today_weight_date")
+            weight_date = st.date_input(t("日付"), key="today_weight_date")
             weight_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_weight_time")
             weight_kg = st.number_input(t("体重(kg)"), min_value=0.0, step=0.1)
             submitted_weight = st.form_submit_button(t("体重記録を保存する"), type="primary")
@@ -1233,7 +1270,7 @@ with sleep_condition_tab:
     health_form_col, health_list_col = _record_columns("health")
     with health_form_col:
         with st.form("today_health_form"):
-            health_date = st.date_input(t("日付"), value=journal_date, key="today_health_date")
+            health_date = st.date_input(t("日付"), key="today_health_date")
             health_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_health_time")
             axes = _condition_axis_sliders(key_prefix="today_health_new", initial=None)
             symptoms_text = st.text_input(
@@ -1376,7 +1413,7 @@ with meal_tab:
                         st.rerun()
 
         with st.form("today_meal_form"):
-            meal_date = st.date_input(t("日付"), value=journal_date, key="today_meal_date")
+            meal_date = st.date_input(t("日付"), key="today_meal_date")
             meal_time = st.time_input(t("時刻"), value=jst_now_time(), key="today_meal_time")
             meal_type = st.selectbox(
                 t("食事区分"),
@@ -1412,16 +1449,7 @@ with meal_tab:
                 memo=memo or None,
             )
             meal_service.record_meal_log(meal_log)
-            for key in (
-                "today_meal_description",
-                "today_meal_type_input",
-                "today_meal_calories_input",
-                "today_meal_protein_input",
-                "today_meal_fat_input",
-                "today_meal_carb_input",
-                "today_meal_memo",
-            ):
-                st.session_state.pop(key, None)
+            st.session_state[_FORM_RESET_KEY] = _BLANK_MEAL_FORM
             st.success(t("食事記録を保存しました。"))
             st.rerun()
 
@@ -1521,7 +1549,7 @@ with task_log_tab:
             st.divider()
 
         st.markdown(f"**{t('学習ログ(自由記述: 試験勉強・PF開発・調べ物・キャリア戦略)')}**")
-        _render_learning_new_record_section(all_learning_logs, journal_date)
+        _render_learning_new_record_section(all_learning_logs)
 
     with learning_list_col:
         st.markdown(f"**{t('この日の学習ログ')}**")
@@ -1574,7 +1602,7 @@ with task_log_tab:
 with workout_tab:
     workout_form_col, workout_list_col = _record_columns("workout")
     with workout_form_col:
-        _render_workout_new_record_section(all_workout_logs, journal_date)
+        _render_workout_new_record_section(all_workout_logs)
 
     with workout_list_col:
         st.markdown(f"**{t('この日の記録')}**")

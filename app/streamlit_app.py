@@ -1,7 +1,9 @@
 """Streamlitアプリのエントリーポイント(ルーター)。
 
 `st.navigation()` + `st.Page()`により、ファイル名(ASCII)と
-メニューの表示名(日本語)を分離する。未認証時はログインページのみを
+メニューの表示名(日本語)を分離する。ページのファイルは`views/`に置く
+(`pages/`という名前だと、起動直後に`/today`などを直接開いたとき、
+Streamlitが旧方式の自動メニューで表示してしまうため)。未認証時はログインページのみを
 ナビゲーションに含めることで、実質的な認証ガードとしても機能させる
 (architecture.md Section 9.1 Session Lifecycle)。
 
@@ -56,24 +58,24 @@ if st.user.get("is_logged_in", False) and not auth_state.is_authenticated:
     )
     auth_state.login(user.user_id, user.locale)
 
-login_page = st.Page("pages/login.py", title="Login", icon=":material/login:")
+login_page = st.Page("views/login.py", title="Login", icon=":material/login:")
 
 if not auth_state.is_authenticated:
     pg = st.navigation([login_page], position="top")
 else:
     dashboard_page = st.Page(
-        "pages/dashboard.py",
+        "views/dashboard.py",
         title=t("ダッシュボード"),
         icon=":material/dashboard:",
         default=True,
     )
-    today_page = st.Page("pages/today.py", title=t("今日"), icon=":material/today:")
-    insight_page = st.Page("pages/insight.py", title=t("AIに質問"), icon=":material/chat:")
-    goals_page = st.Page("pages/goals.py", title=t("長期目標"), icon=":material/track_changes:")
+    today_page = st.Page("views/today.py", title=t("今日"), icon=":material/today:")
+    insight_page = st.Page("views/insight.py", title=t("AIに質問"), icon=":material/chat:")
+    goals_page = st.Page("views/goals.py", title=t("長期目標"), icon=":material/track_changes:")
     csv_import_page = st.Page(
-        "pages/csv_import.py", title=t("CSVインポート"), icon=":material/upload_file:"
+        "views/csv_import.py", title=t("CSVインポート"), icon=":material/upload_file:"
     )
-    recipe_page = st.Page("pages/recipe.py", title=t("AIレシピ"), icon=":material/restaurant_menu:")
+    recipe_page = st.Page("views/recipe.py", title=t("AIレシピ"), icon=":material/restaurant_menu:")
     pg = st.navigation(
         [
             dashboard_page,
