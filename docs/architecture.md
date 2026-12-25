@@ -238,7 +238,7 @@ Repositoryはビジネスルールを持たない。「条件付きでMealLogを
 
 対象：`app/i18n.py`
 
-翻訳キーには日本語原文をそのまま使う(意味付きキーは導入しない)。`t(text, **kwargs)`が現在の表示言語に応じて`TRANSLATIONS`辞書を引き、無ければ原文をそのままフォールバック返却する。表示言語(`Locale`)は`User.locale`にDB永続化し、ログイン時にSession State(`AuthSessionState`)へコピーする。切り替えUIは`app/auth_guard.py`のサイドバーに置く。
+翻訳キーには日本語原文をそのまま使う(意味付きキーは導入しない)。`t(text, **kwargs)`が現在の表示言語に応じて`TRANSLATIONS`辞書を引き、無ければ原文をそのままフォールバック返却する。表示言語(`Locale`)は`User.locale`にDB永続化し、ログイン時にSession State(`AuthSessionState`)へコピーする。切り替えUIは`app/auth_guard.py`の「設定」(ページ右上のポップオーバー)に置く。
 
 新規User作成時の初期表示言語は、ブラウザの`Accept-Language`(`st.context.locale`)から`detect_browser_locale()`で判定し、`UserService.get_or_create_user(default_locale=...)`へ渡す。既存Userの場合はDBに保存済みの本人の選択が常に優先される。ログイン画面には言語切り替えを置かない(`st.login()`はOAuthプロバイダ経由のリダイレクトを伴い、戻った時点でSession Stateがリセットされるため、ログイン前の選択をログイン後へ引き継げない)。そのためログイン画面の文言は常に英語固定とする。
 

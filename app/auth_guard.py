@@ -21,7 +21,7 @@ from health_intelligence.auth import AuthSessionState
 
 def require_login() -> AuthSessionState:
     """未認証の場合はログインを促して描画を止める。認証済みなら
-    サイドバーに言語切り替え・ログアウトボタンを表示する。"""
+    ページ右上の「設定」に言語切り替え・ログアウトボタンを表示する。"""
     auth_state = AuthSessionState(st.session_state)
     auth_state.initialize()
 
@@ -29,7 +29,10 @@ def require_login() -> AuthSessionState:
         st.warning(t("ログインしてください。"))
         st.stop()
 
-    with st.sidebar:
+    with (
+        st.container(key="page-settings", horizontal=True, horizontal_alignment="right"),
+        st.popover(t("設定"), icon=":material/settings:"),
+    ):
         locales = list(LOCALE_LABELS)
         selected_locale = st.selectbox(
             t("言語"),
@@ -37,7 +40,6 @@ def require_login() -> AuthSessionState:
             index=locales.index(auth_state.locale),
             format_func=lambda loc: LOCALE_LABELS[loc],
             key="locale_switcher",
-            label_visibility="collapsed",
         )
         if selected_locale != auth_state.locale:
             auth_state.set_locale(selected_locale)

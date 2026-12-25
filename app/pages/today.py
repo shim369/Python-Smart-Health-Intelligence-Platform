@@ -213,7 +213,9 @@ def _render_workout_entries(entries: list[dict[str, object]], *, key_prefix: str
                 placeholder=t("例: レッグプレス"),
                 key=f"{key_prefix}_wo_name_{eid}",
             )
-            if del_col.button(t("🗑削除"), key=f"{key_prefix}_wo_del_{eid}", width="stretch"):
+            if del_col.button(
+                t(":material/delete: 削除"), key=f"{key_prefix}_wo_del_{eid}", width="stretch"
+            ):
                 remove_entry_id = eid
 
             entry["category"] = st.radio(
@@ -1069,8 +1071,9 @@ st.divider()
 # ------------------------------------------------------------
 # ▼ D: 実績
 # ------------------------------------------------------------
-st.subheader(t("▼ D: 実績"))
-sleep_condition_tab, meal_tab, task_log_tab, workout_tab, shopping_tab = st.tabs(
+do_panel = st.container(key="panel-today-do")
+do_panel.subheader(t("▼ D: 実績"))
+sleep_condition_tab, meal_tab, task_log_tab, workout_tab, shopping_tab = do_panel.tabs(
     [t("睡眠・体調"), t("食事"), t("学習・PF開発・仕事"), t("運動"), t("買い物メモ")]
 )
 
@@ -1529,7 +1532,7 @@ with shopping_tab:
     )
     if recipe_history:
         selected_recipe = st.selectbox(
-            t("📋 レシピから材料を追加"),
+            t("レシピから材料を追加"),
             options=recipe_history,
             format_func=lambda r: r.title,
             key=f"today_shopping_recipe_select_{date_suffix}",

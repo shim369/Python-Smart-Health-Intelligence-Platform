@@ -11,7 +11,7 @@
 
 言語設定はUser.locale(DB永続化)を、ログイン時にSession Stateへ
 コピーして保持する(auth/session_state.py参照)。切り替えUIは
-app/auth_guard.pyのサイドバーに置く。
+app/auth_guard.pyの「設定」(ページ右上)に置く。
 """
 
 from __future__ import annotations
@@ -66,6 +66,7 @@ TRANSLATIONS: dict[str, str] = {
     "今日": "Today",
     "長期目標": "Goals",
     "CSVインポート": "CSV Import",
+    "設定": "Settings",
     "言語": "Language",
     "ログアウト": "Log out",
     "ログインしてください。": "Please log in.",
@@ -322,7 +323,7 @@ TRANSLATIONS: dict[str, str] = {
     "炭水化物(g)": "Carbs (g)",
     "種目名": "Exercise name",
     "例: レッグプレス": "e.g. Leg press",
-    "🗑削除": "🗑 Delete",
+    ":material/delete: 削除": ":material/delete: Delete",
     "筋トレ": "Strength",
     "有酸素": "Cardio",
     "時間(分)": "Duration (min)",
@@ -446,7 +447,7 @@ TRANSLATIONS: dict[str, str] = {
     ),
     "まだ記録がありません。": "No records yet.",
     "学習・PF開発・仕事": "Study/PF Dev/Work",
-    "📋 レシピから材料を追加": "📋 Add ingredients from a recipe",
+    "レシピから材料を追加": "Add ingredients from a recipe",
     "材料をメモに追加": "Add ingredients to memo",
     "まだ生成されたレシピがありません(「レシピ」ページで生成できます)。": (
         'No recipes generated yet (you can generate one on the "Recipe" page).'

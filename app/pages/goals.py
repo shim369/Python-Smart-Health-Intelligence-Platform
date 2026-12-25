@@ -304,14 +304,15 @@ for goal in goals_all:
             st.rerun()
 
 st.divider()
-st.subheader(t("未分類タスク"))
-st.caption(
-    t(
-        "「今日」ページでその場限りに追加したタスクが表示されます。編集から長期目標に紐付け直せます。"
+with st.container(key="panel-unclassified-tasks"):
+    st.subheader(t("未分類タスク"))
+    st.caption(
+        t(
+            "「今日」ページでその場限りに追加したタスクが表示されます。編集から長期目標に紐付け直せます。"
+        )
     )
-)
-unclassified_tasks = [t for t in all_tasks if t.goal_id is None and not t.is_archived]
-if not unclassified_tasks:
-    st.caption(t("未分類のタスクはありません。"))
-for task in unclassified_tasks:
-    _render_task_row(task, goal=None)
+    unclassified_tasks = [t for t in all_tasks if t.goal_id is None and not t.is_archived]
+    if not unclassified_tasks:
+        st.caption(t("未分類のタスクはありません。"))
+    for task in unclassified_tasks:
+        _render_task_row(task, goal=None)

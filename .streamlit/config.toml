@@ -1,21 +1,27 @@
-# モダン・ミニマルなヘルスケア系配色(エメラルド×スカイブルー)のカスタムテーマ。
-# 背景のグラデーション自体はCSS(streamlit_app.py)で重ねるため、ここでは
-# Streamlitのネイティブテーマ変数(角丸・枠線・アクセントカラー等)のみを設定する。
+# 「夜から朝へ」の配色。ページの背景は夜の色だが、入力欄・グラフ・表・ダイアログを
+# 明るい面のまま使うため、テーマ自体は light にし、ページの背景だけを
+# CSS(app/components/theme.py)で暗くする。
+
+[server]
+# フォント(app/static/)を配信するため
+enableStaticServing = true
 
 [theme]
 base = "light"
-primaryColor = "#10b981"
-backgroundColor = "#f5faf9"
+primaryColor = "#f6b45a"
+backgroundColor = "#eef1fb"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#0f172a"
-linkColor = "#0ea5e9"
-font = "sans-serif"
-headingFont = "sans-serif"
-baseRadius = "large"
-borderColor = "#dce8e4"
+textColor = "#161d3a"
+borderColor = "#7f89b3"
 showWidgetBorder = true
-showSidebarBorder = false
+font = "ZenKaku, sans-serif"
 
-[theme.sidebar]
-backgroundColor = "#fbfdfd"
-secondaryBackgroundColor = "#ffffff"
+[[theme.fontFaces]]
+family = "ZenKaku"
+url = "app/static/ZenKakuGothicNew-Regular.woff2"
+weight = 400
+
+[[theme.fontFaces]]
+family = "ZenKaku"
+url = "app/static/ZenKakuGothicNew-Bold.woff2"
+weight = 700

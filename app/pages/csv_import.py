@@ -189,7 +189,9 @@ def _render_import_tab(
     weight_tab,
     health_tab,
     learning_tab,
-) = st.tabs([t("食事"), t("運動"), t("睡眠"), t("体重"), t("体調"), t("学習")])
+) = st.container(key="panel-csv-import").tabs(
+    [t("食事"), t("運動"), t("睡眠"), t("体重"), t("体調"), t("学習")]
+)
 
 
 with meal_tab:

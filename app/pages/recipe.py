@@ -26,36 +26,37 @@ st.title(":material/restaurant_menu: " + t("AIレシピ"))
 
 recipe_service = get_recipe_service()
 
-st.subheader(t("レシピを生成する"))
-ingredients_text = st.text_area(
-    t("使いたい食材(改行またはカンマ区切り)"),
-    placeholder=t("鶏むね肉\nブロッコリー\n卵"),
-)
+with st.container(key="panel-recipe-generate"):
+    st.subheader(t("レシピを生成する"))
+    ingredients_text = st.text_area(
+        t("使いたい食材(改行またはカンマ区切り)"),
+        placeholder=t("鶏むね肉\nブロッコリー\n卵"),
+    )
 
-if st.button(t("レシピを生成")):
-    ingredient_names = [
-        name.strip()
-        for chunk in ingredients_text.replace(",", "\n").split("\n")
-        for name in [chunk.strip()]
-        if name
-    ]
-    if not ingredient_names:
-        st.error(t("食材を1つ以上入力してください。"))
-    else:
-        with st.spinner(t("レシピを生成しています(最大3分程度かかる場合があります)...")):
-            try:
-                recipe = recipe_service.generate_recipe(
-                    user_id, ingredient_names, auth_state.locale
-                )
-            except AIProviderError as e:
-                st.error(t("レシピの生成に失敗しました: {error}", error=e))
-            else:
-                st.success(t("レシピを生成しました。"))
-                recipe_ingredients = recipe_service.get_recipe_ingredients(recipe.recipe_id)
-                ingredient_names_map = recipe_service.get_ingredient_names(recipe_ingredients)
-                render_recipe_card(
-                    recipe, recipe_ingredients, ingredient_names_map, key_prefix="new-"
-                )
+    if st.button(t("レシピを生成")):
+        ingredient_names = [
+            name.strip()
+            for chunk in ingredients_text.replace(",", "\n").split("\n")
+            for name in [chunk.strip()]
+            if name
+        ]
+        if not ingredient_names:
+            st.error(t("食材を1つ以上入力してください。"))
+        else:
+            with st.spinner(t("レシピを生成しています(最大3分程度かかる場合があります)...")):
+                try:
+                    recipe = recipe_service.generate_recipe(
+                        user_id, ingredient_names, auth_state.locale
+                    )
+                except AIProviderError as e:
+                    st.error(t("レシピの生成に失敗しました: {error}", error=e))
+                else:
+                    st.success(t("レシピを生成しました。"))
+                    recipe_ingredients = recipe_service.get_recipe_ingredients(recipe.recipe_id)
+                    ingredient_names_map = recipe_service.get_ingredient_names(recipe_ingredients)
+                    render_recipe_card(
+                        recipe, recipe_ingredients, ingredient_names_map, key_prefix="new-"
+                    )
 
 st.divider()
 st.subheader(t("レシピ履歴"))
