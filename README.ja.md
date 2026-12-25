@@ -16,11 +16,12 @@
 - 学習ログ(試験勉強・PF開発・調べ物・キャリア/プロダクト戦略設計、カテゴリごとに入力項目が切り替わる)。「今日」ページのD(実績)タブで記録
 - Dashboardページで睡眠・体調・食事・学習/作業時間・運動(筋トレ種目別の最大重量の推移、種目別の有酸素運動時間)をグラフ表示(グラフは横並びにせず1行に1つずつ縦に配置。表示期間は直近7日/30日/90日から選択。既定は7日)
 - Gemini APIによるAIレシピ生成(食材入力 → 表示言語に合わせたレシピ提案、生成結果はキャッシュ)。生成したレシピの材料は「今日」ページの買い物メモへワンタップで追記可能。レシピ履歴は開閉式のアコーディオンで一覧し、削除も可能
+- 「AIに質問」ページ: 食事・運動・睡眠の記録について日本語/英語で質問すると、AIエージェントが集計ツールを選んで実行し、グラフ・所見・根拠(使ったツール、期間、件数)つきで回答する。数値と有意性の判定はコードが行い、LLMは質問の解釈と説明だけを担当する。DBアクセスは読み取り専用。質問と回答に必要な記録データはGemini APIに送信される(医療助言ではない)
 - 食べたものの自由記述からAIがカロリー・PFCを推定(食事記録の入力補助)
 - 「前回と同じ内容」「よく使うテンプレート/キーワード」によるクイック入力、CSVファイルからのログ一括インポート(登録済みと内容が同一の行は二重取り込み防止のため自動でスキップ)
 - 日本語/英語の表示切り替え(i18n、ユーザーごとにDB永続化)。新規ユーザーの初期表示言語はブラウザの`Accept-Language`から判定する(ログイン画面自体は常に英語表示)
 - Google OAuth(OIDC、`st.login()`)によるマルチユーザーWebアプリ(ユーザーごとにデータを分離)
-- Health Score(独自指標、医療診断目的ではない)とRule-basedによる改善提案(Recommendation Engine)をバックエンドに実装済み(現在のUIには非表示。[既知の制限事項](#既知の制限事項)参照)
+- Health Score(独自指標、医療診断目的ではない)とRule-basedによる改善提案(Recommendation Engine)。「AIに質問」ページで尋ねると回答に使われる(常設の表示は無い。[既知の制限事項](#既知の制限事項)参照)
 - LightGBMによる体重変化予測のML Pipeline(Rule-based Baseline比較、採用基準を満たした場合のみ有効化。未達時はRule-basedにFallback)
 
 ## スクリーンショット
@@ -67,6 +68,7 @@ cp .env.example .env
 | `DATABASE_URL` | PostgreSQL接続文字列(`postgresql+psycopg://...`形式)。Neon等のホスティングサービスを利用する場合、接続文字列のスキーム部分を`postgresql+psycopg://`に読み替える |
 | `GEMINI_API_KEY` | Gemini APIキー |
 | `AI_PROVIDER` | `gemini`(既定)または`fake`。`fake`を指定するとAPIキー無しで[`FakeAIProvider`](src/health_intelligence/ai/fake_provider.py)を使って動作確認できる |
+| `GEMINI_MODEL` | 任意。「AIに質問」で使うGeminiモデル(未設定時は`gemini-3.6-flash`) |
 | `LOG_LEVEL` | `DEBUG`/`INFO`/`WARNING`/`ERROR`。未設定時は`INFO` |
 
 ### 2.5. Google OAuthの設定
@@ -190,7 +192,8 @@ uv run python -m health_intelligence.ml.run_weight_pipeline
 
 開発を圧縮スケジュールで進めた都合上、以下は意図的に簡易な実装のままにしてある。
 
-- **Health Score / Recommendation Engine**: `RecommendationService`としてバックエンドには実装済みだが、Dashboardを週間グラフ中心の構成へ変更した際にUI表示を外しており、現在どのページからも呼び出されていない
+- **Health Score / Recommendation Engine**: `RecommendationService`としてバックエンドには実装済みだが、Dashboardを週間グラフ中心の構成へ変更した際に常設のUI表示を外しており、現在は「AIに質問」ページのツールとしてのみ使われる。所見の文章は日本語固定(英語の質問ではLLMが翻訳して説明する。`AI_PROVIDER=fake`では日本語のまま表示される)
+- **AIに質問**: 会話はSession Stateにだけ保存し、ブラウザの再読み込みやログアウトで消える。振り返りメモの検索と自由なSQL集計には未対応。食事の時刻を使う分析(「遅い食事」など)は、入力時に時刻を実際の時刻へ直していないと正しい結果にならない
 - **Recipe Cache**: プロセスメモリ上の実装。アプリ再起動やStreamlit Community Cloudのスリープ復帰で消える([ai/recipe_cache.py](src/health_intelligence/ai/recipe_cache.py))
 - **読み取りキャッシュ**: リモートDB(Neon)の往復待ちを減らすため、各Serviceの読み取り結果をプロセス内で最大10分キャッシュする([app/services.py](app/services.py))。アプリ経由の書き込みでは即座に破棄されるが、SQL等でDBを直接変更した場合は、アプリを再起動するまで(最長10分)画面に反映されない
 - **HealthLogのフィールド構成**: 汎用的な体調記録の受け皿として、総合スコア(`condition_score`)・体調5軸(朝/夜/メンタル/疲労/ストレス)・`symptoms`・`memo`を持つ。実運用しながら見直しを重ねてきた経緯があり、今後もフィールド構成が変わる前提
@@ -206,6 +209,7 @@ uv run python -m health_intelligence.ml.run_weight_pipeline
 │   ├── repositories/        Repository Interface + SQLAlchemy実装
 │   ├── services/            Service Layer(ユースケース)
 │   ├── ai/                  AI Provider(Gemini/Fake)・Retry方針
+│   ├── insight_agent/       「AIに質問」の分析エージェント(ツール・統計・LLMループ)
 │   ├── auth/                認証・Session State
 │   ├── features/            Feature Engineering(純粋関数)
 │   ├── analysis/            Analyzer・Health Score

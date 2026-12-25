@@ -16,11 +16,12 @@ See below for the detailed design (documents are in Japanese).
 - **Learning log** (exam study, portfolio development, research, career/product strategy — the input fields change per category). Recorded in the "Today" page's Do tab.
 - **Dashboard** showing sleep/condition, meals, study/work time, workouts (max weight per strength exercise over time, cardio time by exercise) as charts, stacked one per row rather than side by side, with a selectable period (last 7 / 30 / 90 days; defaults to 7).
 - **AI recipe generation** via the Gemini API (enter ingredients → get a recipe suggestion written in the UI language, results are cached). Past recipes are listed as collapsible accordions and can be deleted. Ingredients from a generated recipe can be appended to the "Today" page's shopping memo with one tap.
+- **"Ask AI" page**: ask questions about your meal, workout and sleep logs in Japanese or English. An AI agent picks and runs analysis tools, then answers with charts, findings and evidence (tools used, period, number of records). Numbers and significance are decided in code; the LLM only interprets the question and explains the result. Database access is read-only. Your question and the log data needed to answer it are sent to the Gemini API (not medical advice).
 - AI estimates calories/PFC from a free-text description of what you ate (assists meal logging).
 - Quick entry via "same as last time" / frequently-used templates & keywords, plus bulk log import from CSV files (rows identical to an existing log are skipped automatically to prevent double imports).
 - **i18n**: switch the UI between Japanese and English (persisted per user in the DB). A new user's initial language is detected from the browser's `Accept-Language`; the login screen itself is always shown in English.
 - Multi-user web app with Google OAuth (OIDC, via `st.login()`) login (data isolated per user).
-- **Health Score** (a proprietary metric, not intended for medical diagnosis) and rule-based improvement suggestions (Recommendation Engine) are implemented on the backend (currently hidden from the UI — see [Known limitations](#known-limitations)).
+- **Health Score** (a proprietary metric, not intended for medical diagnosis) and rule-based improvement suggestions (Recommendation Engine) are used in answers on the "Ask AI" page (there is no permanent display — see [Known limitations](#known-limitations)).
 - ML pipeline for weight-change prediction using LightGBM (compared against a rule-based baseline; only enabled once it meets the adoption criteria, otherwise falls back to rule-based).
 
 ## Screenshots
@@ -67,6 +68,7 @@ Edit `.env` and set the following.
 | `DATABASE_URL` | PostgreSQL connection string (`postgresql+psycopg://...` form). If using a hosting service such as Neon, rewrite the scheme part of the connection string to `postgresql+psycopg://` |
 | `GEMINI_API_KEY` | Gemini API key |
 | `AI_PROVIDER` | `gemini` (default) or `fake`. With `fake`, you can verify behavior without an API key, using [`FakeAIProvider`](src/health_intelligence/ai/fake_provider.py) |
+| `GEMINI_MODEL` | Optional. Gemini model used by "Ask AI" (defaults to `gemini-3.6-flash`) |
 | `LOG_LEVEL` | `DEBUG`/`INFO`/`WARNING`/`ERROR`. Defaults to `INFO` if unset |
 
 ### 2.5. Configure Google OAuth
@@ -191,7 +193,8 @@ A scheduled workflow ([.github/workflows/ml-weight-readiness.yml](.github/workfl
 
 Because development proceeded on a compressed schedule, the following are intentionally left as simplified implementations.
 
-- **Health Score / Recommendation Engine**: implemented on the backend as `RecommendationService`, but its UI display was removed when the Dashboard was redesigned around weekly charts, and it is currently not called from any page.
+- **Health Score / Recommendation Engine**: implemented on the backend as `RecommendationService`, but its permanent UI display was removed when the Dashboard was redesigned around weekly charts, and it is now used only as a tool of the "Ask AI" page. Its findings are written in Japanese only (for English questions the LLM translates them; with `AI_PROVIDER=fake` they stay in Japanese).
+- **Ask AI**: conversations live only in Session State and disappear on browser reload or logout. Searching reflection notes and free-form SQL aggregation are not supported yet. Analyses based on meal times (such as "late meal") are only correct if the time was set to the actual meal time when logging.
 - **Recipe Cache**: an in-process-memory implementation. It is lost on app restart or when Streamlit Community Cloud wakes from sleep ([ai/recipe_cache.py](src/health_intelligence/ai/recipe_cache.py)).
 - **Read cache**: to cut round trips to the remote DB (Neon), each service's read results are cached in-process for up to 10 minutes ([app/services.py](app/services.py)). Writes made through the app invalidate it immediately, but changes made directly in the DB (e.g. via SQL) do not show up until the app restarts (up to 10 minutes).
 - **HealthLog field set**: as a catch-all for general condition tracking, it holds an overall score (`condition_score`), the 5-axis condition (morning/evening/mental/fatigue/stress), `symptoms`, and `memo`. This field set has already been revised once based on real-world use, and is expected to keep evolving.
@@ -207,6 +210,7 @@ Because development proceeded on a compressed schedule, the following are intent
 │   ├── repositories/        Repository interfaces + SQLAlchemy implementation
 │   ├── services/            Service layer (use cases)
 │   ├── ai/                  AI provider (Gemini/Fake) & retry policy
+│   ├── insight_agent/       "Ask AI" analysis agent (tools, statistics, LLM loop)
 │   ├── auth/                Authentication & session state
 │   ├── features/             Feature engineering (pure functions)
 │   ├── analysis/             Analyzers & Health Score

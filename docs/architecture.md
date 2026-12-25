@@ -63,6 +63,7 @@ PostgreSQLのホスティングサービスにはNeon(サーバーレスPostgreS
 * Google Gemini API
 * `google-genai`
 * Pydantic Structured Output
+* `scipy`(分析エージェントの統計処理)
 
 ### 3.4 ML
 
@@ -395,6 +396,30 @@ Timeout / 429 Rate Limit / 503 Service Unavailable / Validation Error / その�
 
 `ai/retry_policy.py` の `RetryPolicy` / `DEFAULT_RETRY_POLICY` として定数化済みで、`GeminiProvider`はこれに従ってRetryループを実装している(google-genai SDK組み込みのRetryは無効化)。Timeoutは当初20秒としていたが、Gemini API連携の実装時に60秒へ変更した。最悪ケースの待ち時間が長いため、Streamlit UI側では生成中である旨をスピナーで表示し、最終的に失敗した場合はエラーメッセージを表示する。
 
+### 10.3 分析エージェント(AIに質問)
+
+`insight_agent/`に閉じ込めた、記録についての質問に答えるエージェント。`AIProvider`(レシピ・栄養推定用)とは別に、ツール呼び出しに対応した`LLMProvider` Protocol(`GeminiProvider` / `RuleBasedFakeLLM`)を持つ。例外と`RetryPolicy`は`ai/`のものを共用する。
+
+```mermaid
+flowchart LR
+    UI["pages/insight.py"] -->|"user_id, 質問"| Loop["loop.py"]
+    Loop <-->|"質問・ツール結果"| LLM[LLMProvider]
+    Loop -->|"user_id, 引数"| Tools[ToolRegistry]
+    Tools --> Data[InsightDataService]
+    Tools --> Rec[RecommendationService]
+    Data --> UoW["Unit of Work (READ ONLY)"]
+    Rec --> UoW
+```
+
+* **ユーザー分離**: `user_id`はツールの引数に含めない。引数モデルは未知の項目を拒否するため、LLMが`user_id`を渡しても実行されない。エージェントは全ユーザーで共有し、`user_id`や会話を保持しない。
+* **読み取り専用**: `build_uow_factory(read_only=True)`により、トランザクションを`SET TRANSACTION READ ONLY`で開始する。
+* **判定はコードが行う**: 統計(`services/stats.py`)と所見(`services/findings.py`)は決定的に計算する。グラフもツールの戻り値から作り、LLMには渡さない。
+* **期間取得**: 期間を指定するツールは`list_between`(半開区間)で必要な分だけ読む。睡眠は起床日に属し、前日の食事・運動と対応づける(`services/metrics.py`)。
+* **上限**: ツール呼び出しは1問8回まで。超えた場合は、ツール無しで1回だけ回答させる。Timeoutは1回20秒(`factory.py`)。
+* **キャッシュ**: `get_insight_agent()`は`_CachedService`で包まない(`ask`が書き込みとみなされ、キャッシュが破棄されるため)。
+* **会話**: `insight_chat:<user_id>`キーでSession Stateにだけ保存し、`AuthSessionState.logout()`で削除する。
+* **ログ**: トークン数・ツール名・所要時間だけを記録し、質問の本文は残さない。
+
 ---
 
 ## 11. Recommendation & ML Architecture
@@ -577,7 +602,7 @@ Repositoryは原則として独自にSessionを生成・commit・rollbackしな�
 
 例：Recipe作成時、RecipeRepositoryとRecipeIngredientRepositoryは単一Sessionを共有し、片方の保存に失敗した場合は全体をRollbackすることで部分的更新を防止する。
 
-実装は`repositories/sqlalchemy/unit_of_work.py`の`SqlAlchemyUnitOfWork`。`with`ブロックに入るたびに新しいSessionを生成して全Repositoryへ注入し、ブロック終了時にSessionを閉じる。ブロック内で`commit()`が呼ばれなかった場合、または例外が発生した場合はrollbackする。Serviceは`uow_factory`(`repositories/sqlalchemy/factory.py`の`build_uow_factory()`)を受け取り、ユースケースごとに1つのUnit of Workを開く。
+実装は`repositories/sqlalchemy/unit_of_work.py`の`SqlAlchemyUnitOfWork`。`with`ブロックに入るたびに新しいSessionを生成して全Repositoryへ注入し、ブロック終了時にSessionを閉じる。ブロック内で`commit()`が呼ばれなかった場合、または例外が発生した場合はrollbackする。Serviceは`uow_factory`(`repositories/sqlalchemy/factory.py`の`build_uow_factory()`)を受け取り、ユースケースごとに1つのUnit of Workを開く。読み取りしか許さない経路(分析エージェント)では`build_uow_factory(read_only=True)`を使い、書き込みをDBに拒否させる(`commit()`も例外になる)。
 
 ---
 
@@ -696,6 +721,7 @@ Python-Smart-Health-Intelligence-Platform/
 │       │       ├── daily_plan_item_repository.py
 │       │       ├── daily_task_log_repository.py
 │       │       ├── daily_journal_repository.py
+│       │       ├── bounds.py
 │       │       ├── factory.py
 │       │       └── unit_of_work.py
 │       ├── database/
@@ -706,6 +732,12 @@ Python-Smart-Health-Intelligence-Platform/
 │       ├── analysis/
 │       ├── recommendation/
 │       ├── ai/                    # AIProvider(Gemini/Fake)・Retry方針・Recipe Cache
+│       ├── insight_agent/         # 分析エージェント(10.3節)
+│       │   ├── factory.py         # 組み立て
+│       │   ├── loop.py            # LLM ⇄ ツールのループ
+│       │   ├── llm/               # LLMProvider(Gemini/ルールベースFake)
+│       │   ├── services/          # 日次テーブル・統計・所見
+│       │   └── tools/             # LLMに見せるツールとグラフ仕様
 │       ├── auth/
 │       ├── ml/
 │       ├── config.py
@@ -716,7 +748,7 @@ Python-Smart-Health-Intelligence-Platform/
 │   ├── auth_guard.py          # 認証ガード・言語切り替えUI
 │   ├── i18n.py                # 6.6節
 │   ├── services.py            # DIコンテナ(Service/UoWの組み立て)・読み取りキャッシュ・prefetch(7.4節)
-│   ├── pages/                 # login / dashboard / today / goals / csv_import / recipe
+│   ├── pages/                 # login / dashboard / today / insight / goals / csv_import / recipe
 │   └── components/
 │
 ├── tests/
