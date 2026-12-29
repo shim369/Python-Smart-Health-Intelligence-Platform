@@ -25,6 +25,7 @@ from health_intelligence.repositories.protocols import (
     IngredientRepository,
     LearningLogRepository,
     MealLogRepository,
+    NoteEmbeddingRepository,
     RecipeIngredientRepository,
     RecipeRepository,
     SleepLogRepository,
@@ -66,6 +67,7 @@ class UnitOfWork(Protocol):
     daily_plan_items: DailyPlanItemRepository
     daily_task_logs: DailyTaskLogRepository
     daily_journals: DailyJournalRepository
+    note_embeddings: NoteEmbeddingRepository
 
     def __enter__(self) -> Self: ...
 

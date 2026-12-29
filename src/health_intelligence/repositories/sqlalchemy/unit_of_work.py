@@ -38,6 +38,9 @@ from health_intelligence.repositories.sqlalchemy.learning_log_repository import 
 from health_intelligence.repositories.sqlalchemy.meal_log_repository import (
     SqlAlchemyMealLogRepository,
 )
+from health_intelligence.repositories.sqlalchemy.note_embedding_repository import (
+    SqlAlchemyNoteEmbeddingRepository,
+)
 from health_intelligence.repositories.sqlalchemy.recipe_ingredient_repository import (
     SqlAlchemyRecipeIngredientRepository,
 )
@@ -94,6 +97,7 @@ class SqlAlchemyUnitOfWork:
         self.daily_plan_items = SqlAlchemyDailyPlanItemRepository(self._session)
         self.daily_task_logs = SqlAlchemyDailyTaskLogRepository(self._session)
         self.daily_journals = SqlAlchemyDailyJournalRepository(self._session)
+        self.note_embeddings = SqlAlchemyNoteEmbeddingRepository(self._session)
 
         return self
 

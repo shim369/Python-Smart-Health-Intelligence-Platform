@@ -27,6 +27,7 @@ from health_intelligence.ai.errors import (
     AITimeoutError,
     AIValidationError,
 )
+from health_intelligence.ai.retry import call_with_retry
 from health_intelligence.ai.retry_policy import DEFAULT_RETRY_POLICY, RetryPolicy
 from health_intelligence.insight_agent.llm.protocols import (
     LLMResponse,
@@ -35,7 +36,6 @@ from health_intelligence.insight_agent.llm.protocols import (
     ToolCall,
     ToolSpec,
 )
-from health_intelligence.insight_agent.llm.retry import call_with_retry
 from health_intelligence.logging_config import get_logger
 
 logger = get_logger(__name__)

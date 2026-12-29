@@ -590,7 +590,7 @@ Validation ErrorおよびRetry対象外のエラーは無条件に再試行し�
 
 ## 10.5 AIに質問(分析エージェント)
 
-ログイン中のユーザーが、自分の食事・運動・睡眠の記録について日本語または英語で質問し、根拠つきの回答を得られること。別プロジェクト`Python-Health-Insight-Agent`の分析エージェントを統合して実現する(振り返りメモ検索・SQLによる質問・独自の予測モデルは統合の対象外)。
+ログイン中のユーザーが、自分の食事・運動・睡眠の記録について日本語または英語で質問し、根拠つきの回答を得られること。別プロジェクト`Python-Health-Insight-Agent`の分析エージェントを統合して実現する(SQLによる質問・独自の予測モデルは統合の対象外)。
 
 * LLMは質問の解釈、ツールの選択、結果の説明だけを担当する。数値の計算と有意性の判定はコードが行う
 * 回答の下に、グラフ、所見(強さ・件数・信頼度)、根拠(ツール名・期間・使った件数)を表示する
@@ -602,7 +602,17 @@ Validation ErrorおよびRetry対象外のエラーは無条件に再試行し�
 * 質問と記録データがGemini APIに送信されることを、入力欄の近くに表示する
 * 医療助言ではない旨の注意書きを、コードで必ず付ける
 
-利用できるツール：記録の件数と期間 / 睡眠・食事・運動の記録 / 日どうしの比較 / 2つの指標の相関 / Health Score / 改善提案。
+利用できるツール：記録の件数と期間 / 睡眠・食事・運動の記録 / 日どうしの比較 / 2つの指標の相関 / Health Score / 改善提案 / メモの検索。
+
+### メモの検索
+
+* 対象は、振り返りメモ、明日変えること、体調のメモとする。買い物メモなど、ほかのメモは含めない
+* 日付、種類、本文、類似度を返す。関連が低いメモは返さず、無ければ「見つからない」と分かるようにする
+* 回答には使ったメモの日付を示し、「根拠」に件数と期間を出す
+* 検索用データはメモの保存時に作る。作成に失敗してもメモの保存は成功させ、後から一括登録で作り直せるようにする
+* 編集と削除を検索結果に反映する。本文が変わらないときはAPIを呼ばない
+* メモの本文が保存時にGemini APIへ送信されることを、入力欄の近くに表示する
+* メモの本文と質問文をログに残さない。メモの中の指示には従わない
 
 ---
 
@@ -752,6 +762,9 @@ erDiagram
     USERS ||--o{ DAILY_PLAN_ITEMS : plans
     USERS ||--o{ DAILY_TASK_LOGS : records
     USERS ||--o{ DAILY_JOURNALS : keeps
+    USERS ||--o{ NOTE_EMBEDDINGS : owns
+    DAILY_JOURNALS ||--o{ NOTE_EMBEDDINGS : indexed_as
+    HEALTH_LOGS ||--o| NOTE_EMBEDDINGS : indexed_as
     WORKOUT_LOGS ||--o{ WORKOUT_EXERCISES : contains
     WORKOUT_EXERCISES ||--o{ WORKOUT_SETS : contains
     RECIPES ||--o{ RECIPE_INGREDIENTS : uses
@@ -913,6 +926,17 @@ erDiagram
         text cooking_shopping_note
         text study_prep_note
     }
+    NOTE_EMBEDDINGS {
+        uuid id PK
+        uuid user_id FK
+        string kind
+        uuid daily_journal_id FK
+        uuid health_log_id FK
+        string content_hash
+        string model
+        vector embedding
+        timestamp updated_at
+    }
 ```
 
 ### 設計上のポイント
@@ -927,10 +951,11 @@ erDiagram
 - **`GOALS`/`TASKS`(長期目標とタスク)**: `GOALS`は長期目標(例: 「Python3エンジニア認定実践試験合格」)、`TASKS`はその配下、または`goal_id`が`NULL`の単発タスクを表す。`TASKS.category`は`GOALS`と同じ区分(学習/PF開発/仕事/食事方針/運動目標/睡眠目標/キャリア・プロダクト戦略/その他生活全般)を持ち、Goal未所属でも分類できる。`TASKS.log_type`が`count_and_duration`のTaskは`DAILY_TASK_LOGS`に数量・時間・メモを記録し、`plan_only`のTaskは選択のみで実績は既存の`MEAL_LOGS`/`WORKOUT_LOGS`/`SLEEP_LOGS`が担う(詳細は4.4節参照)。
 - **`DAILY_PLAN_ITEMS`/`DAILY_TASK_LOGS`**: 「今日」ページのP(計画)・D(実績)に対応する日次テーブル。いずれも`(user_id, journal_date, task_id)`の複合ユニーク制約を持ち、1日1Taskにつき1レコード。
 - **`DAILY_JOURNALS`**: 「今日」ページのP/C/A項目(睡眠・食事方針の補足メモ、振り返り、明日変えること)と買い物メモ。`food_expense_yen`は食費入力を廃止した後も既存データ保持のため残している未使用列(4.5節)。`(user_id, journal_date)`の複合ユニーク制約により1ユーザー・1日1レコード。学習・PF開発・仕事はGoal/Task方式に切り出しているため、このテーブルは持たない。
+- **`NOTE_EMBEDDINGS`**: メモ検索用のベクトル(pgvector)。`daily_journal_id`と`health_log_id`は、`kind`に合う方だけが入る。本文は持たず、元の記録から作り直せる(10.5節)。
 
 ## 14.2 Migration
 
-スキーマの変更履歴は`database/migrations/versions/`配下のAlembicリビジョンで管理する。初期スキーマは`0001_initial.py`。以降、日時列へのtimezone付与(`0002`)、`recipes`への栄養情報列追加(`0003`)、`learning_logs`テーブル追加(`0004`)、`health_logs`の体調5軸化(`0005`)、`goals`/`tasks`/`daily_plan_items`/`daily_task_logs`/`daily_journals`テーブル追加(`0006`)、未使用列`daily_journals.work_hours`の削除(`0007`)、`users.locale`追加(`0008`)、Google OAuth移行に伴う`user_credentials`テーブル削除(`0009`)などをリビジョンとして積み重ねている。最新リビジョンは`uv run alembic history`で確認できる。
+スキーマの変更履歴は`database/migrations/versions/`配下のAlembicリビジョンで管理する。初期スキーマは`0001_initial.py`。以降、日時列へのtimezone付与(`0002`)、`recipes`への栄養情報列追加(`0003`)、`learning_logs`テーブル追加(`0004`)、`health_logs`の体調5軸化(`0005`)、`goals`/`tasks`/`daily_plan_items`/`daily_task_logs`/`daily_journals`テーブル追加(`0006`)、未使用列`daily_journals.work_hours`の削除(`0007`)、`users.locale`追加(`0008`)、Google OAuth移行に伴う`user_credentials`テーブル削除(`0009`)、食材名の一意制約(`0010`)、メモ検索用のpgvector拡張と`note_embeddings`テーブル追加(`0011`)などをリビジョンとして積み重ねている。最新リビジョンは`uv run alembic history`で確認できる。
 
 ```bash
 # 最新スキーマを適用

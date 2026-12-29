@@ -34,7 +34,7 @@ Captured with demo data (not real records).
 - **Learning log** (exam study, portfolio development, research, career/product strategy — the input fields change per category). Recorded in the "Today" page's Records tab.
 - **Dashboard**: a headline describing last night's sleep, a 24-hour band that lines up sleep, meals and workouts in one row per day (18:00 to 18:00), and a summary of the health score, sleep over the period and today's plan. Below them are charts of sleep/condition, meals, study/work time, workouts (max weight per strength exercise over time, cardio time by exercise), stacked one per row, with a selectable period (last 7 / 30 days; defaults to 7). Sleep is counted on the day you woke up, the same rule the "Ask AI" page uses (it used to be the day you went to bed).
 - **AI recipe generation** via the Gemini API (enter ingredients → get a recipe suggestion written in the UI language, results are cached). Past recipes are listed as collapsible accordions and can be deleted. Ingredients from a generated recipe can be appended to the "Today" page's shopping memo with one tap.
-- **"Ask AI" page**: ask questions about your meal, workout and sleep logs in Japanese or English. An AI agent picks and runs analysis tools, then answers with charts, findings and evidence (tools used, period, number of records). Numbers and significance are decided in code; the LLM only interprets the question and explains the result. Database access is read-only. Your question and the log data needed to answer it are sent to the Gemini API (not medical advice).
+- **"Ask AI" page**: ask questions about your meal, workout and sleep logs in Japanese or English. An AI agent picks and runs analysis tools, then answers with charts, findings and evidence (tools used, period, number of records). Numbers and significance are decided in code; the LLM only interprets the question and explains the result. Database access is read-only. It can also search your notes by meaning (daily reflections, things to change tomorrow, and condition memos; shopping memos are not included) and cites the dates of the notes it used. Your question and the log data needed to answer it are sent to the Gemini API, and so is the text of those notes when you save them, to build the search index (not medical advice).
 - AI estimates calories/PFC from a free-text description of what you ate (assists meal logging).
 - Quick entry via "same as last time" / frequently-used templates & keywords, plus bulk log import from CSV files (rows identical to an existing log are skipped automatically to prevent double imports).
 - **i18n**: switch the UI between Japanese and English (persisted per user in the DB). A new user's initial language is detected from the browser's `Accept-Language`; the login screen itself is always shown in English.
@@ -46,7 +46,7 @@ Captured with demo data (not real records).
 
 - Python 3.13, [uv](https://docs.astral.sh/uv/)
 - Streamlit (UI)
-- PostgreSQL ([Neon](https://neon.tech/), etc.) + SQLAlchemy + Alembic
+- PostgreSQL ([Neon](https://neon.tech/), etc.) + pgvector + SQLAlchemy + Alembic
 - Google Gemini API (`google-genai`)
 - LightGBM + MLflow (ML pipeline)
 - pytest + Ruff + mypy + GitHub Actions (CI)
@@ -170,7 +170,7 @@ skill in Claude Code):
 uv run python .claude/skills/db-health/db_health.py
 ```
 
-CI (GitHub Actions) runs the full suite above on every push and pull request. CI starts a disposable PostgreSQL 16 service container, points `DATABASE_URL` at it, and runs `alembic upgrade head` before `pytest`, so migration tests and integration tests run there too ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+CI (GitHub Actions) runs the full suite above on every push and pull request. CI starts a disposable PostgreSQL 16 service container (with pgvector), points `DATABASE_URL` at it, and runs `alembic upgrade head` before `pytest`, so migration tests and integration tests run there too ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 ## ML pipeline
 
@@ -194,13 +194,21 @@ A scheduled workflow ([.github/workflows/ml-weight-readiness.yml](.github/workfl
 3. Deploy the app on [Streamlit Community Cloud](https://streamlit.io/cloud) and, under the app's Secrets settings, set the `.env.example` keys (DB connection, etc.) plus the `[auth]` section from [section 2.5](#25-configure-google-oauth) (with `redirect_uri` replaced by the production URL, `https://<app-name>.streamlit.app/oauth2callback`).
 4. In Google Cloud Console, add the production `redirect_uri` to the authorized redirect URIs.
 5. After deployment, visit the app's URL and verify it works by logging in with Google.
+6. If the database already contains notes, index them for note search. Only missing or changed notes are processed, so it is safe to run again. With `AI_PROVIDER=gemini`, note text is sent to the Gemini API.
+
+   ```bash
+   uv run python -m health_intelligence.services.backfill_note_embeddings --dry-run  # counts only
+   uv run python -m health_intelligence.services.backfill_note_embeddings
+   ```
+
+The database needs the [pgvector](https://github.com/pgvector/pgvector) extension (available on Neon; the migration enables it). For a local PostgreSQL, install it first (e.g. `brew install pgvector`). When upgrading an existing deployment, run the migration before deploying the new code.
 
 ## Known limitations
 
 Because development proceeded on a compressed schedule, the following are intentionally left as simplified implementations.
 
 - **Health Score / Recommendation Engine**: the score is shown on the Dashboard, but the findings and suggestions are used only on the "Ask AI" page. A domain without recent records counts as a provisional 50 in the overall score, and the screen says so. Findings are written in Japanese only (for English questions the LLM translates them; with `AI_PROVIDER=fake` they stay in Japanese).
-- **Ask AI**: conversations live only in Session State and disappear on browser reload or logout. Searching reflection notes and free-form SQL aggregation are not supported yet. Analyses based on meal times (such as "late meal") are only correct if the time was set to the actual meal time when logging.
+- **Ask AI**: conversations live only in Session State and disappear on browser reload or logout. Free-form SQL aggregation is not supported yet. Note search only finds notes that have been indexed: if indexing fails when a note is saved (or for notes older than this feature), run the backfill script (see [Deployment](#deployment-assumes-streamlit-community-cloud--neon)). The similarity cutoff was chosen from a small set of made-up notes. Analyses based on meal times (such as "late meal") are only correct if the time was set to the actual meal time when logging.
 - **Recipe Cache**: an in-process-memory implementation. It is lost on app restart or when Streamlit Community Cloud wakes from sleep ([ai/recipe_cache.py](src/health_intelligence/ai/recipe_cache.py)).
 - **Read cache**: to cut round trips to the remote DB (Neon), each service's read results are cached in-process for up to 10 minutes ([app/services.py](app/services.py)). Writes made through the app invalidate it immediately, but changes made directly in the DB (e.g. via SQL) do not show up until the app restarts (up to 10 minutes).
 - **HealthLog field set**: as a catch-all for general condition tracking, it holds an overall score (`condition_score`), the 5-axis condition (morning/evening/mental/fatigue/stress), `symptoms`, and `memo`. This field set has already been revised once based on real-world use, and is expected to keep evolving.

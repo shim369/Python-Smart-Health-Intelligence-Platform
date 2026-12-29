@@ -139,7 +139,9 @@ class HealthInsightAgent:
             try:
                 resp = self._llm.generate(system=system, messages=messages, tools=offered)
             except AIProviderError as e:
-                logger.exception("LLM call failed")
+                # APIの応答文には質問やメモの本文が含まれうるため、種類とコードだけを残す。
+                code = getattr(e.__cause__, "code", None)
+                logger.warning("LLM call failed (%s, code=%s)", type(e).__name__, code)
                 status = "llm_error"
                 # 429(利用上限)は、待てば直るので、そう伝える。それ以外は一般的なエラー文。
                 text = (

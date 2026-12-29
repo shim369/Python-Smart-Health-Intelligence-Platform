@@ -416,7 +416,7 @@ Timeout / 429 Rate Limit / 503 Service Unavailable / Validation Error / その�
 
 `insight_agent/`に閉じ込めた、記録についての質問に答えるエージェント。`AIProvider`(レシピ・栄養推定用)とは別に、ツール呼び出しに対応した`LLMProvider` Protocol(`GeminiProvider` / `RuleBasedFakeLLM`)を持つ。例外と`RetryPolicy`は`ai/`のものを共用する。
 
-別プロジェクト`Python-Health-Insight-Agent`の分析エージェントを、本システムへ統合したもの。型付きツール、統計処理、LLMとの対話ループを移し、データの取得は本システムのRepository / Unit of Workに置き換えた。元プロジェクトの振り返りメモ検索(RAG)、SQLによる質問、独自の予測モデルは統合していない。
+別プロジェクト`Python-Health-Insight-Agent`の分析エージェントを、本システムへ統合したもの。型付きツール、統計処理、LLMとの対話ループを移し、データの取得は本システムのRepository / Unit of Workに置き換えた。振り返りメモの検索(RAG)は、索引をDBに置く形に作り直して統合した。SQLによる質問と独自の予測モデルは統合していない。
 
 ```mermaid
 flowchart LR
@@ -425,8 +425,11 @@ flowchart LR
     Loop -->|"user_id, 引数"| Tools[ToolRegistry]
     Tools --> Data[InsightDataService]
     Tools --> Rec[RecommendationService]
+    Tools --> Notes[NoteSearchService]
+    Notes <-->|"検索語"| Embed[EmbeddingProvider]
     Data --> UoW["Unit of Work (READ ONLY)"]
     Rec --> UoW
+    Notes --> UoW
 ```
 
 * **ユーザー分離**: `user_id`はツールの引数に含めない。引数モデルは未知の項目を拒否するため、LLMが`user_id`を渡しても実行されない。エージェントは全ユーザーで共有し、`user_id`や会話を保持しない。
@@ -437,6 +440,18 @@ flowchart LR
 * **キャッシュ**: `get_insight_agent()`は`_CachedService`で包まない(`ask`が書き込みとみなされ、キャッシュが破棄されるため)。
 * **会話**: `insight_chat:<user_id>`キーでSession Stateにだけ保存し、`AuthSessionState.logout()`で削除する。
 * **ログ**: トークン数・ツール名・所要時間だけを記録し、質問の本文は残さない。
+
+#### メモの検索(RAG)
+
+`search_notes`ツールが、振り返り・明日変えること(`daily_journals`)と体調のメモ(`health_logs`)を意味の近さで検索する。
+
+* **保存側で索引を作る**: `DailyJournalService`と`HealthService`が、保存の確定後に`NoteIndexService.sync`を呼ぶ。本文が変わったメモだけを`EmbeddingProvider`(`ai/embeddings.py`)に送る。失敗してもメモの保存は成功のままで、`services/backfill_note_embeddings.py`で作り直せる。
+* **検索側は読むだけ**: 質問の処理中は、検索語の埋め込みと読み取りだけを行う。
+* **`note_embeddings`テーブル**: ベクトル(pgvector、768次元)、本文のハッシュ、モデル名を持つ。本文と日付は持たず、検索時に元の記録と結合する。ハッシュが今の本文と違う行は検索に出ない。元の記録を消すと外部キーで一緒に消える。
+* **順位と足切り**: 1ユーザーのメモは多くても数千件のため、近似インデックスは使わず、`user_id`で絞った全件とのコサイン類似度を計算する。モデルごとの下限(`min_similarity`)に満たないメモは返さない。Geminiの下限0.7は架空のメモでの実測による(`ai/measure_note_similarity.py`)。
+* **該当なしの区別**: メモが無い、まだ検索できない、関連するメモが無い、を`status`で返し分ける。
+* **メモ内の指示**: メモの本文はデータとして扱い、中の指示に従わないようプロンプトとツール結果の両方で伝える。従ってしまった場合でも、ツールは読み取り専用で、本人の記録しか読めない。
+* **`AI_PROVIDER=fake`**: 文字の重なりで類似度を出す`HashingEmbeddingProvider`を使い、APIを呼ばない。
 
 ---
 
@@ -749,7 +764,7 @@ Python-Smart-Health-Intelligence-Platform/
 │       ├── features/
 │       ├── analysis/
 │       ├── recommendation/
-│       ├── ai/                    # AIProvider(Gemini/Fake)・Retry方針・Recipe Cache
+│       ├── ai/                    # AIProvider(Gemini/Fake)・埋め込み・Retry方針・Recipe Cache
 │       ├── insight_agent/         # 分析エージェント(10.3節)
 │       │   ├── factory.py         # 組み立て
 │       │   ├── loop.py            # LLM ⇄ ツールのループ

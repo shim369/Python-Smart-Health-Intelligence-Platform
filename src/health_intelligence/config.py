@@ -12,9 +12,15 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from health_intelligence.ai.embeddings import (
+    EmbeddingProvider,
+    GeminiEmbeddingProvider,
+    HashingEmbeddingProvider,
+)
 from health_intelligence.ai.fake_provider import FakeAIProvider
 from health_intelligence.ai.gemini_provider import GeminiProvider
 from health_intelligence.ai.protocols import AIProvider
+from health_intelligence.ai.retry_policy import RetryPolicy
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 """src/health_intelligence/config.py から2階層上 = プロジェクトルート。"""
@@ -54,3 +60,10 @@ def get_ai_provider() -> AIProvider:
     if uses_sample_ai():
         return FakeAIProvider()
     return GeminiProvider()
+
+
+def get_embedding_provider(retry_policy: RetryPolicy) -> EmbeddingProvider:
+    """メモ検索用の埋め込みを`AI_PROVIDER`に応じて選択する。"""
+    if uses_sample_ai():
+        return HashingEmbeddingProvider()
+    return GeminiEmbeddingProvider(retry_policy=retry_policy)

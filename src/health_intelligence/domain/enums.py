@@ -109,3 +109,14 @@ class TaskLogType(StrEnum):
 
     COUNT_AND_DURATION = "count_and_duration"
     PLAN_ONLY = "plan_only"
+
+
+class NoteKind(StrEnum):
+    """「AIに質問」で検索できるメモの種類。"""
+
+    REFLECTION = "reflection"
+    """DailyJournal.reflection_memo(振り返り)"""
+    IMPROVEMENT = "improvement"
+    """DailyJournal.improvement_point(明日変えること)"""
+    HEALTH = "health"
+    """HealthLog.memo(体調記録のメモ)"""

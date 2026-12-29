@@ -13,13 +13,23 @@ from uuid import UUID, uuid4
 
 from health_intelligence.domain.models import DailyJournal, DailyPlanItem, DailyTaskLog
 from health_intelligence.repositories.unit_of_work import UnitOfWork
+from health_intelligence.services.note_index_service import (
+    NoteIndexService,
+    changed_notes,
+    journal_notes,
+)
 
 
 class DailyJournalService:
     """DailyJournal/DailyPlanItem/DailyTaskLogに関するユースケースを担当するService。"""
 
-    def __init__(self, uow_factory: Callable[[], UnitOfWork]) -> None:
+    def __init__(
+        self,
+        uow_factory: Callable[[], UnitOfWork],
+        note_index: NoteIndexService | None = None,
+    ) -> None:
         self._uow_factory = uow_factory
+        self._note_index = note_index
 
     # --- DailyJournal (P/C/A + 家計) ---
 
@@ -51,16 +61,18 @@ class DailyJournalService:
         return DailyJournal(daily_journal_id=uuid4(), user_id=user_id, journal_date=journal_date)
 
     def save_journal(self, journal: DailyJournal) -> None:
-        """指定日のDailyJournalをupsertする。"""
+        """指定日のDailyJournalをupsertし、変わったメモを検索用データに反映する。"""
         with self._uow_factory() as uow:
             existing = uow.daily_journals.get_by_date(journal.user_id, journal.journal_date)
             if existing is None:
                 uow.daily_journals.add(journal)
             else:
-                uow.daily_journals.update(
-                    replace(journal, daily_journal_id=existing.daily_journal_id)
-                )
+                journal = replace(journal, daily_journal_id=existing.daily_journal_id)
+                uow.daily_journals.update(journal)
             uow.commit()
+        if self._note_index is not None:
+            before = journal_notes(existing) if existing is not None else []
+            self._note_index.sync(changed_notes(before, journal_notes(journal)))
 
     # --- DailyPlanItem (P) ---
 

@@ -590,6 +590,17 @@ def _condition_axis_sliders(*, key_prefix: str, initial: HealthLog | None) -> di
     }
 
 
+def _render_note_sending_notice(field: str) -> None:
+    """検索対象のメモの入力欄に添える、本文の送信についての説明。"""
+    st.caption(
+        t(
+            "保存すると、{field}の本文が検索用に Google の Gemini API に送信されます"
+            "(「AIに質問」で使います)。",
+            field=field,
+        )
+    )
+
+
 @st.dialog(t("体調記録を編集"), width="large")
 def _health_edit_dialog(log: HealthLog) -> None:
     edit_health_date = st.date_input(t("日付"), value=jst_date_of(log.recorded_at))
@@ -597,6 +608,7 @@ def _health_edit_dialog(log: HealthLog) -> None:
     axes = _condition_axis_sliders(key_prefix=f"today_health_edit_{log.health_log_id}", initial=log)
     edit_symptoms_text = st.text_input(t("症状(カンマ区切り、任意)"), value=", ".join(log.symptoms))
     edit_health_memo = st.text_input(t("メモ(任意)"), value=log.memo or "")
+    _render_note_sending_notice(t("このメモ"))
     delete_confirmed = st.checkbox(
         t("本当に削除しますか?(元に戻せません)"),
         key=f"today_health_delete_confirm_{log.health_log_id}",
@@ -1278,6 +1290,7 @@ with sleep_condition_tab:
                 t("症状(カンマ区切り、任意)"), placeholder=t("例: 頭痛, 倦怠感")
             )
             health_memo = st.text_input(t("メモ(任意)"), key="today_health_memo")
+            _render_note_sending_notice(t("このメモ"))
             submitted_health = st.form_submit_button(t("体調記録を保存する"), type="primary")
 
         if submitted_health:
@@ -1703,6 +1716,7 @@ with check_tab, st.container(key="panel-today-check"):
     reflection_memo = st.text_area(
         t("振り返り"), value=c_draft.reflection_memo or "", key=f"today_reflection_{date_suffix}"
     )
+    _render_note_sending_notice(t("このメモ"))
     if st.button(t("振り返りを保存する"), type="primary", key=f"today_c_save_{date_suffix}"):
         latest = daily_journal_service.get_or_create_draft(user_id, journal_date)
         daily_journal_service.save_journal(replace(latest, reflection_memo=reflection_memo or None))
@@ -1719,6 +1733,7 @@ with act_tab, st.container(key="panel-today-act"):
         value=a_draft.improvement_point or "",
         key=f"today_improvement_{date_suffix}",
     )
+    _render_note_sending_notice(t("「改善すること」"))
     cooking_shopping_note = st.text_area(
         t("料理・買い物メモ"),
         value=a_draft.cooking_shopping_note or "",
