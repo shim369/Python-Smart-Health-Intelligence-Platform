@@ -21,8 +21,11 @@ from health_intelligence.repositories.sqlalchemy import build_uow_factory
 from health_intelligence.repositories.unit_of_work import UnitOfWork
 from health_intelligence.services.recommendation_service import RecommendationService
 
-AGENT_RETRY_POLICY = RetryPolicy(request_timeout_seconds=20.0)
-"""1つの質問で複数回LLMを呼ぶため、1回あたりのTimeoutを既定(60秒)より短くする。"""
+AGENT_RETRY_POLICY = RetryPolicy(request_timeout_seconds=40.0)
+"""1つの質問で複数回LLMを呼ぶため、1回あたりのTimeoutを既定(60秒)より短くする。
+
+20秒では、混雑時に30秒前後かかる応答がすべて失敗した(2026-12-30の実測)。
+"""
 
 QUERY_EMBED_RETRY_POLICY = RetryPolicy(max_attempts=2, request_timeout_seconds=10.0)
 

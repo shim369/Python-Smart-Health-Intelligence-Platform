@@ -77,7 +77,7 @@ def test_agent_retry_policy_only_shortens_the_timeout() -> None:
         2.0,
         0.2,
     )
-    assert p.request_timeout_seconds == 20.0
+    assert p.request_timeout_seconds == 40.0
     assert [p.delay_seconds(1), p.delay_seconds(2)] == [1.0, 2.0]
     with pytest.raises(ValueError):
         p.delay_seconds(0)
