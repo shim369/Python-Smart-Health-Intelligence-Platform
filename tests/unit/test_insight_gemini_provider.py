@@ -10,6 +10,7 @@ import pytest
 from google.genai import errors, types
 
 from health_intelligence.ai.errors import (
+    AIDailyLimitError,
     AIProviderError,
     AIRateLimitError,
     AIServiceUnavailableError,
@@ -101,6 +102,17 @@ def test_gives_up_after_three_attempts(code: int, exc: type[Exception]) -> None:
     with pytest.raises(exc):
         _gen(p)
     assert len(models.calls) == 3 and len(sleeps) == 2
+
+
+@pytest.mark.parametrize(("period", "calls"), [("Day", 1), ("Minute", 3)])
+def test_only_the_daily_limit_is_not_retried(period: str, calls: int) -> None:
+    quota = f"GenerateRequestsPer{period}PerProjectPerModel-FreeTier"
+    body = {"error": {"code": 429, "details": [{"violations": [{"quotaId": quota}]}]}}
+    p, models, _ = _provider([errors.APIError(429, body)] * 3)
+    with pytest.raises(AIRateLimitError) as ei:
+        _gen(p)
+    assert isinstance(ei.value, AIDailyLimitError) == (period == "Day")
+    assert len(models.calls) == calls
 
 
 def test_other_errors_are_not_retried() -> None:

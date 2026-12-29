@@ -24,6 +24,10 @@ class AIRateLimitError(AIProviderError):
     """429 Rate Limitを受け取った場合の例外。Retry対象。"""
 
 
+class AIDailyLimitError(AIRateLimitError):
+    """429のうち、1日あたりの上限に達した場合の例外。待っても当日中は直らないためRetry対象外。"""
+
+
 class AIServiceUnavailableError(AIProviderError):
     """503 Service Unavailableを受け取った場合の例外。Retry対象。"""
 

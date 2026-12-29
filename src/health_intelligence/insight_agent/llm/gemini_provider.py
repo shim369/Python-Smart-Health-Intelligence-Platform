@@ -21,6 +21,7 @@ from google import genai
 from google.genai import errors, types
 
 from health_intelligence.ai.errors import (
+    AIDailyLimitError,
     AIProviderError,
     AIRateLimitError,
     AIServiceUnavailableError,
@@ -198,6 +199,9 @@ class GeminiProvider:
             )
         except errors.APIError as e:
             if e.code == 429:
+                # 上限の種類は、応答の詳細にあるquotaId(...PerDay... / ...PerMinute...)で分かる。
+                if "PerDay" in str(e):
+                    raise AIDailyLimitError(str(e)) from e
                 raise AIRateLimitError(str(e)) from e
             if e.code == 503:
                 raise AIServiceUnavailableError(str(e)) from e

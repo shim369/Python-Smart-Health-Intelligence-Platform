@@ -6,6 +6,7 @@ import random
 import time
 from collections.abc import Callable
 
+from health_intelligence.ai.errors import AIDailyLimitError
 from health_intelligence.ai.retry_policy import RETRYABLE_ERRORS, RetryPolicy
 from health_intelligence.logging_config import get_logger
 
@@ -29,6 +30,8 @@ def call_with_retry[T](
     for attempt in range(1, policy.max_attempts + 1):
         try:
             return func()
+        except AIDailyLimitError:
+            raise
         except RETRYABLE_ERRORS as e:
             last = e
             if attempt == policy.max_attempts:

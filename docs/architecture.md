@@ -436,7 +436,7 @@ flowchart LR
 * **読み取り専用**: `build_uow_factory(read_only=True)`により、トランザクションを`SET TRANSACTION READ ONLY`で開始する。
 * **判定はコードが行う**: 統計(`services/stats.py`)と所見(`services/findings.py`)は決定的に計算する。グラフもツールの戻り値から作り、LLMには渡さない。
 * **期間取得**: 期間を指定するツールは`list_between`(半開区間)で必要な分だけ読む。睡眠は起床日に属し、前日の食事・運動と対応づける(`services/metrics.py`)。
-* **上限**: ツール呼び出しは1問8回まで。超えた場合は、ツール無しで1回だけ回答させる。Timeoutは1回40秒(`factory.py`)。20秒では、混雑時に30秒前後かかる応答が失敗したため延ばした。
+* **上限**: ツール呼び出しは1問8回まで。超えた場合は、ツール無しで1回だけ回答させる。Timeoutは1回40秒(`factory.py`)。20秒では、混雑時に30秒前後かかる応答が失敗したため延ばした。1日の利用上限に達したときは再試行せず、上限が戻る時刻を伝える。
 * **キャッシュ**: `get_insight_agent()`は`_CachedService`で包まない(`ask`が書き込みとみなされ、キャッシュが破棄されるため)。
 * **会話**: `insight_chat:<user_id>`キーでSession Stateにだけ保存し、`AuthSessionState.logout()`で削除する。
 * **ログ**: トークン数・ツール名・所要時間だけを記録し、質問の本文は残さない。
