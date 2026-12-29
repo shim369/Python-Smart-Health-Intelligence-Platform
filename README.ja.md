@@ -34,7 +34,7 @@
 - 学習ログ(試験勉強・PF開発・調べ物・キャリア/プロダクト戦略設計、カテゴリごとに入力項目が切り替わる)。「今日」ページの「実績」タブで記録
 - ダッシュボード: 昨夜の睡眠を1〜2文で伝える見出し、18時から翌18時までを1行にして睡眠・食事・運動を並べた24時間の帯、健康スコア・期間内の睡眠・今日の計画の要約を上に置き、その下に睡眠・体調・食事・学習/作業時間・運動(筋トレ種目別の最大重量の推移、種目別の有酸素運動時間)のグラフを1行に1つずつ並べる(表示期間は直近7日/30日から選択。既定は7日)。睡眠は起床した日に集計する(以前は就寝した日。「AIに質問」ページと同じ決まりに統一)
 - Gemini APIによるAIレシピ生成(食材入力 → 表示言語に合わせたレシピ提案、生成結果はキャッシュ)。生成したレシピの材料は「今日」ページの買い物メモへワンタップで追記可能。レシピ履歴は開閉式のアコーディオンで一覧し、削除も可能
-- 「AIに質問」ページ: 食事・運動・睡眠の記録について日本語/英語で質問すると、AIエージェントが集計ツールを選んで実行し、グラフ・所見・根拠(使ったツール、期間、件数)つきで回答する。数値と有意性の判定はコードが行い、LLMは質問の解釈と説明だけを担当する。DBアクセスは読み取り専用。質問と回答に必要な記録データはGemini APIに送信される(医療助言ではない)
+- 「AIに質問」ページ: 食事・運動・睡眠の記録について日本語/英語で質問すると、AIエージェントが集計ツールを選んで実行し、グラフ・所見・根拠(使ったツール、期間、件数)つきで回答する。数値と有意性の判定はコードが行い、LLMは質問の解釈と説明だけを担当する。DBアクセスは読み取り専用。メモ(振り返り、明日変えること、体調のメモ。買い物メモは対象外)を意味で検索し、使ったメモの日付も示す。質問と回答に必要な記録データはGemini APIに送信される。検索用データを作るため、これらのメモの本文は保存時にも送信される(医療助言ではない)
 - 食べたものの自由記述からAIがカロリー・PFCを推定(食事記録の入力補助)
 - 「前回と同じ内容」「よく使うテンプレート/キーワード」によるクイック入力、CSVファイルからのログ一括インポート(登録済みと内容が同一の行は二重取り込み防止のため自動でスキップ)
 - 日本語/英語の表示切り替え(i18n、ユーザーごとにDB永続化)。新規ユーザーの初期表示言語はブラウザの`Accept-Language`から判定する(ログイン画面自体は常に英語表示)
@@ -46,7 +46,7 @@
 
 - Python 3.13、[uv](https://docs.astral.sh/uv/)
 - Streamlit(UI)
-- PostgreSQL([Neon](https://neon.tech/)等) + SQLAlchemy + Alembic
+- PostgreSQL([Neon](https://neon.tech/)等) + pgvector + SQLAlchemy + Alembic
 - Google Gemini API(`google-genai`)
 - LightGBM + MLflow(ML Pipeline)
 - pytest + Ruff + mypy + GitHub Actions(CI)
@@ -167,7 +167,7 @@ uv run pytest
 uv run python .claude/skills/db-health/db_health.py
 ```
 
-CI(GitHub Actions)はPush・Pull Requestごとに上記一式を実行する。CIでは使い捨てのPostgreSQL 16サービスコンテナを起動して`DATABASE_URL`をそこへ向け、`pytest`の前に`alembic upgrade head`を実行するため、Migration Test・Integration Testも含めて実行される([.github/workflows/ci.yml](.github/workflows/ci.yml))。
+CI(GitHub Actions)はPush・Pull Requestごとに上記一式を実行する。CIでは使い捨てのPostgreSQL 16(pgvector入り)サービスコンテナを起動して`DATABASE_URL`をそこへ向け、`pytest`の前に`alembic upgrade head`を実行するため、Migration Test・Integration Testも含めて実行される([.github/workflows/ci.yml](.github/workflows/ci.yml))。
 
 ## ML Pipeline
 
@@ -193,13 +193,21 @@ uv run python -m health_intelligence.ml.run_weight_pipeline
 3. [Streamlit Community Cloud](https://streamlit.io/cloud)でアプリをデプロイし、アプリの設定画面から Secrets に`.env.example`のキー(DB接続等)に加え、[2.5節](#25-google-oauthの設定)の`[auth]`セクション(`redirect_uri`は本番URLの`https://<app-name>.streamlit.app/oauth2callback`に置き換える)を設定する
 4. Google Cloud Console側で、承認済みリダイレクトURIに本番の`redirect_uri`を追加登録する
 5. デプロイ後、アプリのURLにアクセスしてGoogleログインから動作確認する
+6. 既存のメモがある場合は、検索用に一括登録する。未登録または変更されたメモだけを処理するため、何度実行してもよい。`AI_PROVIDER=gemini`では、メモ本文がGemini APIへ送信される
+
+   ```bash
+   uv run python -m health_intelligence.services.backfill_note_embeddings --dry-run  # 件数の確認だけ
+   uv run python -m health_intelligence.services.backfill_note_embeddings
+   ```
+
+DBには[pgvector](https://github.com/pgvector/pgvector)拡張が必要(Neonでは利用でき、マイグレーションが有効にする)。ローカルのPostgreSQLを使う場合は、先にインストールする(例: `brew install pgvector`)。既存の環境を更新するときは、新しいコードをデプロイする前にマイグレーションを適用する。
 
 ## 既知の制限事項
 
 開発を圧縮スケジュールで進めた都合上、以下は意図的に簡易な実装のままにしてある。
 
 - **Health Score / Recommendation Engine**: スコアはダッシュボードに表示するが、所見と改善提案は「AIに質問」ページでだけ使われる。直近の記録が無い領域は仮に50点として総合に入り、画面にはその旨を表示する。所見の文章は日本語固定(英語の質問ではLLMが翻訳して説明する。`AI_PROVIDER=fake`では日本語のまま表示される)
-- **AIに質問**: 会話はSession Stateにだけ保存し、ブラウザの再読み込みやログアウトで消える。振り返りメモの検索と自由なSQL集計には未対応。食事の時刻を使う分析(「遅い食事」など)は、入力時に時刻を実際の時刻へ直していないと正しい結果にならない
+- **AIに質問**: 会話はSession Stateにだけ保存し、ブラウザの再読み込みやログアウトで消える。自由なSQL集計には未対応。メモの検索で見つかるのは登録済みのメモだけで、保存時の登録に失敗したメモや、この機能より前のメモは、一括登録スクリプトで登録する([デプロイ](#デプロイstreamlit-community-cloud--neon-を想定)参照)。類似度の下限は、少数の架空のメモで決めた値。食事の時刻を使う分析(「遅い食事」など)は、入力時に時刻を実際の時刻へ直していないと正しい結果にならない
 - **Recipe Cache**: プロセスメモリ上の実装。アプリ再起動やStreamlit Community Cloudのスリープ復帰で消える([ai/recipe_cache.py](src/health_intelligence/ai/recipe_cache.py))
 - **読み取りキャッシュ**: リモートDB(Neon)の往復待ちを減らすため、各Serviceの読み取り結果をプロセス内で最大10分キャッシュする([app/services.py](app/services.py))。アプリ経由の書き込みでは即座に破棄されるが、SQL等でDBを直接変更した場合は、アプリを再起動するまで(最長10分)画面に反映されない
 - **HealthLogのフィールド構成**: 汎用的な体調記録の受け皿として、総合スコア(`condition_score`)・体調5軸(朝/夜/メンタル/疲労/ストレス)・`symptoms`・`memo`を持つ。実運用しながら見直しを重ねてきた経緯があり、今後もフィールド構成が変わる前提
