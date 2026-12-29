@@ -523,7 +523,7 @@ def build_default_registry(
                 "Search the person's own notes by meaning: daily reflections (reflection), things "
                 "to change tomorrow (improvement) and condition memos (health). Use it for "
                 "questions about what they wrote, felt or planned. Returns dated original text, "
-                "only when relevant.",
+                "only when relevant. One call per topic is enough; synonyms return the same notes.",
                 _NoteSearchArgs,
                 search_notes,
             )
