@@ -27,7 +27,7 @@ auth_state = require_login()
 user_id = auth_state.require_user_id()
 
 st.title(":material/chat: " + t("AIに質問"))
-st.caption(t("食事・運動・睡眠の記録をもとに、質問に答えます。"))
+st.caption(t("食事・運動・睡眠の記録とメモをもとに、質問に答えます。"))
 
 # 会話はSession Stateにだけ保存する(DBには保存しない。ログアウト時に削除される)。
 conversation: Conversation = st.session_state.setdefault(conversation_key(user_id), Conversation())
@@ -58,7 +58,12 @@ if not conversation.turns and not is_running:
             submitted = example
 
 answer_area = st.container()
-st.markdown(t("質問と、回答に必要な記録データが Google の Gemini API に送信されます"))
+st.markdown(
+    t(
+        "質問と、回答に必要な記録データ(振り返りなどのメモを含む)が"
+        " Google の Gemini API に送信されます"
+    )
+)
 typed = st.chat_input(t("記録について質問する"), key="insight_input", disabled=is_running)
 submitted = submitted or (typed.strip() if typed else None)
 

@@ -71,6 +71,7 @@ def _tool_label(name: str) -> str:
         "correlate": t("2つの指標の関係"),
         "get_health_score": t("健康スコア"),
         "get_recommendations": t("改善提案"),
+        "search_notes": t("メモの検索"),
     }
     return labels.get(name, name)
 
@@ -83,10 +84,13 @@ def evidence_line(execution: ToolExecution) -> str:
     if execution.name in ("get_health_score", "get_recommendations"):
         return f"{label}: {t('食事・睡眠・運動は直近7日、体重は直近30日')}"
     period = execution.content["evidence"]["period"]
-    shown = period.replace("..", " – ") if period else t("全期間")
+    shown = period.replace("..", " – ").strip() if period else t("全期間")
     # 比較・相関は記録の件数ではなく、計算に使えた日数を数えている。
     by_day = execution.name in ("compare_days", "correlate")
     used = t("{n}日", n=execution.rows_used) if by_day else t("{n}件", n=execution.rows_used)
+    if execution.name == "search_notes" and execution.content["data"]["hits"]:
+        dates = sorted({hit["date"] for hit in execution.content["data"]["hits"]})
+        used = f"{used} ({', '.join(dates)})"
     return f"{label}: {shown} / {used}"
 
 

@@ -304,6 +304,12 @@ with health_tab:
         caption=t(
             "condition_scoreは任意(1〜5)。symptomsは任意で、"
             "複数ある場合はセミコロン(;)区切りで記入してください。"
+        )
+        + " "
+        + t(
+            "保存すると、{field}の本文が検索用に Google の Gemini API に送信されます"
+            "(「AIに質問」で使います)。",
+            field="memo",
         ),
         parse_fn=parse_health_rows,
         existing_fn=lambda: get_health_service().list_health_logs(user_id),

@@ -501,8 +501,8 @@ TRANSLATIONS: dict[str, str] = {
     "学習準備メモ": "Study prep notes",
     "明日変えることを保存する": "Save changes for tomorrow",
     "AIに質問": "Ask AI",
-    "食事・運動・睡眠の記録をもとに、質問に答えます。": (
-        "Answers questions based on your meal, workout and sleep logs."
+    "食事・運動・睡眠の記録とメモをもとに、質問に答えます。": (
+        "Answers questions based on your meal, workout and sleep logs and your notes."
     ),
     "質問の例": "Example questions",
     "この3か月で、睡眠が短かった日の共通点は?": (
@@ -515,9 +515,18 @@ TRANSLATIONS: dict[str, str] = {
     "今の健康スコアと、優先して直すべき点は?": (
         "What is my current health score, and what should I fix first?"
     ),
-    "質問と、回答に必要な記録データが Google の Gemini API に送信されます": (
-        "Your question and the log data needed to answer it are sent to Google's Gemini API"
+    "質問と、回答に必要な記録データ(振り返りなどのメモを含む)が"
+    " Google の Gemini API に送信されます": (
+        "Your question and the log data needed to answer it (including notes such as "
+        "reflections) are sent to Google's Gemini API"
     ),
+    "保存すると、{field}の本文が検索用に Google の Gemini API に送信されます"
+    "(「AIに質問」で使います)。": (
+        "When you save, the text of {field} is sent to Google's Gemini API for search "
+        '(used by "Ask AI").'
+    ),
+    "このメモ": "this note",
+    "「改善すること」": '"One thing to improve"',
     "記録について質問する": "Ask about your logs",
     "記録を調べています...": "Looking through your logs...",
     "回答の生成が中断されました。もう一度質問してください。": (
@@ -542,6 +551,7 @@ TRANSLATIONS: dict[str, str] = {
     "2つの指標の関係": "Relationship between two metrics",
     "健康スコア": "Health score",
     "改善提案": "Suggestions",
+    "メモの検索": "Note search",
     "昨夜の睡眠は{duration}。": "You slept {duration} last night.",
     "夕食から寝るまでが、{duration}でした。": "Dinner was {duration} before bed.",
     "最後の食事から寝るまでが、{duration}でした。": "Your last meal was {duration} before bed.",

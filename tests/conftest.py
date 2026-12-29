@@ -16,12 +16,15 @@ from uuid import UUID, uuid4
 import pytest
 from dotenv import load_dotenv
 
-from health_intelligence.domain.enums import Locale
+from health_intelligence.domain.enums import Locale, NoteKind
 from health_intelligence.domain.models import (
     DailyJournal,
     DailyPlanItem,
     DailyTaskLog,
     Goal,
+    Note,
+    NoteCounts,
+    NoteHit,
     Task,
     User,
 )
@@ -276,6 +279,45 @@ class FakeDailyJournalRepository:
         self._journals[daily_journal.daily_journal_id] = daily_journal
 
 
+class FakeNoteEmbeddingRepository:
+    """`NoteEmbeddingRepository`のうち、保存と検索だけのインメモリ実装。
+
+    本文の変更の検知や期間の絞り込みはSQLが行うため、tests/integration/で確認する。
+    """
+
+    note_date = date(2026, 11, 2)
+
+    def __init__(self) -> None:
+        self.rows: dict[tuple[NoteKind, UUID], tuple[Note, str, list[float]]] = {}
+        self.not_indexed = 0
+
+    def upsert(self, note: Note, *, model: str, vector: list[float]) -> None:
+        self.rows[(note.kind, note.source_id)] = (note, model, vector)
+
+    def delete(self, user_id: UUID, kind: NoteKind, source_id: UUID) -> None:
+        self.rows.pop((kind, source_id), None)
+
+    def count(self, user_id: UUID, *, model: str, start=None, end=None) -> NoteCounts:
+        indexed = sum(n.user_id == user_id and m == model for n, m, _ in self.rows.values())
+        return NoteCounts(total=indexed + self.not_indexed, indexed=indexed)
+
+    def search(
+        self, user_id: UUID, *, model, vector, top_k, min_similarity, start=None, end=None
+    ) -> list[NoteHit]:
+        hits = [
+            NoteHit(
+                note_date=self.note_date,
+                kind=n.kind,
+                text=n.text or "",
+                similarity=sum(a * b for a, b in zip(v, vector, strict=True)),
+            )
+            for n, m, v in self.rows.values()
+            if n.user_id == user_id and m == model
+        ]
+        hits = [h for h in hits if h.similarity >= min_similarity]
+        return sorted(hits, key=lambda h: -h.similarity)[:top_k]
+
+
 class FakeUnitOfWork:
     """テストで使うRepositoryだけを動的に持たせるUnitOfWork。
 
@@ -328,6 +370,11 @@ def fake_daily_task_log_repo() -> FakeDailyTaskLogRepository:
 @pytest.fixture
 def fake_daily_journal_repo() -> FakeDailyJournalRepository:
     return FakeDailyJournalRepository()
+
+
+@pytest.fixture
+def fake_note_embedding_repo() -> FakeNoteEmbeddingRepository:
+    return FakeNoteEmbeddingRepository()
 
 
 @pytest.fixture

@@ -341,18 +341,34 @@ def _summarize(results: list[tuple[str, dict[str, Any]]], *, en: bool = False) -
             for r in d["rows"][:5]:
                 lines.append(f"  - {r}")
         elif name == "search_notes":
+            if not d["hits"]:
+                reason = {
+                    "no_notes_in_period": tr(
+                        "対象の期間にメモがありません。", "there are no notes in this period."
+                    ),
+                    "notes_not_searchable_yet": tr(
+                        "メモはありますが、まだ検索できる状態になっていません。",
+                        "notes exist but are not searchable yet.",
+                    ),
+                }.get(
+                    d["status"],
+                    tr("関連するメモは見つかりませんでした。", "no related notes were found."),
+                )
+                lines.append(tr(f"- メモの検索: {reason}", f"- Note search: {reason}"))
+                continue
             lines.append(
                 tr(
-                    f"- 振り返りメモ{d['total_notes_indexed']}件から類似{len(d['hits'])}件を検索:",
-                    f"- Searched {d['total_notes_indexed']} reflection notes; "
-                    f"{len(d['hits'])} similar notes:",
+                    f"- メモ{d['total_notes_indexed']}件から、関連する{len(d['hits'])}件が"
+                    "見つかりました:",
+                    f"- Searched {d['total_notes_indexed']} notes; found {len(d['hits'])} related:",
                 )
             )
-            for h in d["hits"][:3]:
+            for h in d["hits"]:
+                text = " ".join(h["text"].split())[:60]
                 lines.append(
                     tr(
-                        f"  - {h['date']}(類似度{h['score']}): {h['text'][:60]}",
-                        f"  - {h['date']} (similarity {h['score']}): {h['text'][:60]}",
+                        f"  - {h['date']}(類似度{h['similarity']}): {text}",
+                        f"  - {h['date']} (similarity {h['similarity']}): {text}",
                     )
                 )
         elif name == "get_data_overview":

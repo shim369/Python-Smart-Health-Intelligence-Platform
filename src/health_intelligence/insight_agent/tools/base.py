@@ -97,6 +97,8 @@ def _resolve_refs(node: Any, defs: dict[str, Any]) -> Any:
             if len(non_null) == 1:
                 out.pop("anyOf")
                 out = {**non_null[0], **out}
+                if out.get("default", ...) is None:
+                    out.pop("default")
         return out
     if isinstance(node, list):
         return [_resolve_refs(v, defs) for v in node]

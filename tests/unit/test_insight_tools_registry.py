@@ -52,7 +52,7 @@ def test_non_json_output_is_caught_immediately() -> None:
 
 
 def test_default_tool_schemas_are_flat_and_constrain_metric_names() -> None:
-    reg = build_default_registry(None, None)  # type: ignore[arg-type]
+    reg = build_default_registry(None, None, object())  # type: ignore[arg-type]
     specs = {s.name: s for s in reg.specs()}
     assert {
         "get_data_overview",
@@ -63,6 +63,7 @@ def test_default_tool_schemas_are_flat_and_constrain_metric_names() -> None:
         "correlate",
         "get_health_score",
         "get_recommendations",
+        "search_notes",
     } == set(specs)
     for s in specs.values():
         text = str(s.parameters_schema)
