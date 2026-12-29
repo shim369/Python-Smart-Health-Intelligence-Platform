@@ -41,7 +41,12 @@ def get_engine() -> Engine:
     """
     global _engine
     if _engine is None:
-        _engine = create_engine(_database_url(), pool_pre_ping=True)
+        _engine = create_engine(
+            _database_url(),
+            pool_pre_ping=True,
+            # 例外やログに、SQLの値(メモ本文などの個人の記録)を出さない。
+            hide_parameters=True,
+        )
     return _engine
 
 

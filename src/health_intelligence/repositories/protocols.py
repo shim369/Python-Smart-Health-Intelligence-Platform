@@ -23,7 +23,7 @@ from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
-from health_intelligence.domain.enums import Locale
+from health_intelligence.domain.enums import Locale, NoteKind
 from health_intelligence.domain.models import (
     DailyJournal,
     DailyPlanItem,
@@ -33,6 +33,9 @@ from health_intelligence.domain.models import (
     Ingredient,
     LearningLog,
     MealLog,
+    Note,
+    NoteCounts,
+    NoteHit,
     Recipe,
     RecipeIngredient,
     SleepLog,
@@ -333,3 +336,52 @@ class DailyJournalRepository(Protocol):
     def add(self, daily_journal: DailyJournal) -> None: ...
 
     def update(self, daily_journal: DailyJournal) -> None: ...
+
+
+class NoteEmbeddingRepository(Protocol):
+    """メモ検索用のベクトルの永続化と検索を担うRepository。
+
+    `model`が違うベクトルは比較できないため、検索も件数も指定したモデルの分だけを見る。
+    """
+
+    def upsert(self, note: Note, *, model: str, vector: list[float]) -> None: ...
+
+    def delete(self, user_id: UUID, kind: NoteKind, source_id: UUID) -> None: ...
+
+    def search(
+        self,
+        user_id: UUID,
+        *,
+        model: str,
+        vector: list[float],
+        top_k: int,
+        min_similarity: float,
+        start: date | None = None,
+        end: date | None = None,
+    ) -> list[NoteHit]:
+        """類似度が`min_similarity`以上のメモを、高い順に最大`top_k`件返す。
+
+        登録後に本文が変わったメモは含めない。期間は両端の日を含む(日本時間)。
+        """
+        ...
+
+    def count(
+        self, user_id: UUID, *, model: str, start: date | None = None, end: date | None = None
+    ) -> NoteCounts: ...
+
+    def list_pending(
+        self, *, model: str, limit: int, after: tuple[UUID, NoteKind] | None = None
+    ) -> list[Note]:
+        """未登録、または登録後に本文が変わったメモを返す(全ユーザー分。一括登録専用)。
+
+        (元の記録のID, 種類)の順に並べ、`after`より後ろだけを返す。
+        """
+        ...
+
+    def count_pending(self, *, model: str) -> int:
+        """`list_pending`の対象になる件数(全ユーザー分。一括登録専用)。"""
+        ...
+
+    def delete_orphans(self) -> int:
+        """本文が空になったメモの行を消し、消した件数を返す(一括登録専用)。"""
+        ...

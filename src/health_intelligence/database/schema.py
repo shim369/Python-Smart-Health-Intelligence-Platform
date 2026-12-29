@@ -11,7 +11,16 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, time
 
-from sqlalchemy import DateTime, ForeignKey, Index, Text, UniqueConstraint, func
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -284,3 +293,39 @@ class DailyJournalORM(Base):
     improvement_point: Mapped[str | None] = mapped_column(Text)
     cooking_shopping_note: Mapped[str | None] = mapped_column(Text)
     study_prep_note: Mapped[str | None] = mapped_column(Text)
+
+
+class NoteEmbeddingORM(Base):
+    """メモ検索用のベクトル。本文と日付は持たず、検索時に元の記録から読む。
+
+    元の記録を消すと一緒に消える。本文を編集すると`content_hash`が合わなくなり、
+    作り直すまで検索に出ない(古い内容では当たらない)。
+    """
+
+    __tablename__ = "note_embeddings"
+    __table_args__ = (
+        CheckConstraint(
+            "(kind IN ('reflection', 'improvement')"
+            " AND daily_journal_id IS NOT NULL AND health_log_id IS NULL)"
+            " OR (kind = 'health' AND health_log_id IS NOT NULL AND daily_journal_id IS NULL)",
+            name="ck_note_embeddings_source",
+        ),
+        UniqueConstraint("daily_journal_id", "kind", name="uq_note_embeddings_journal_kind"),
+        UniqueConstraint("health_log_id", name="uq_note_embeddings_health_log"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str]
+    daily_journal_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("daily_journals.id", ondelete="CASCADE")
+    )
+    health_log_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("health_logs.id", ondelete="CASCADE")
+    )
+    content_hash: Mapped[str]
+    model: Mapped[str]
+    embedding: Mapped[list[float]] = mapped_column(Vector(768))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

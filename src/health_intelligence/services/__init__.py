@@ -10,6 +10,7 @@ from health_intelligence.services.goal_service import GoalService, TaskProgress
 from health_intelligence.services.health_service import HealthService
 from health_intelligence.services.learning_service import LearningService
 from health_intelligence.services.meal_service import MealService
+from health_intelligence.services.note_index_service import NoteIndexService
 from health_intelligence.services.recipe_service import RecipeService
 from health_intelligence.services.recommendation_service import (
     RecommendationService,
@@ -26,6 +27,7 @@ __all__ = [
     "HealthService",
     "LearningService",
     "MealService",
+    "NoteIndexService",
     "RecipeService",
     "RecommendationService",
     "SleepService",

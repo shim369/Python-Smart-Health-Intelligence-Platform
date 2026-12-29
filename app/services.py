@@ -26,7 +26,8 @@ from typing import Any, cast
 import streamlit as st
 from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
 
-from health_intelligence.config import get_ai_provider
+from health_intelligence.ai.retry_policy import RetryPolicy
+from health_intelligence.config import get_ai_provider, get_embedding_provider
 from health_intelligence.insight_agent.factory import build_insight_agent
 from health_intelligence.insight_agent.loop import HealthInsightAgent
 from health_intelligence.repositories.sqlalchemy import build_uow_factory
@@ -36,6 +37,7 @@ from health_intelligence.services import (
     HealthService,
     LearningService,
     MealService,
+    NoteIndexService,
     RecipeService,
     RecommendationService,
     SleepService,
@@ -201,9 +203,18 @@ def get_user_service() -> UserService:
     return _cached(UserService(_uow_factory()))
 
 
+def _note_index() -> NoteIndexService:
+    """保存ボタンの待ち時間を抑えるため、再試行せず5秒で打ち切る。
+
+    失敗した分は、一括登録スクリプトで後から登録できる。
+    """
+    policy = RetryPolicy(max_attempts=1, request_timeout_seconds=5.0)
+    return NoteIndexService(_uow_factory(), get_embedding_provider(policy))
+
+
 @st.cache_resource
 def get_health_service() -> HealthService:
-    return _cached(HealthService(_uow_factory()))
+    return _cached(HealthService(_uow_factory(), _note_index()))
 
 
 @st.cache_resource
@@ -258,7 +269,7 @@ def get_task_service() -> TaskService:
 
 @st.cache_resource
 def get_daily_journal_service() -> DailyJournalService:
-    return _cached(DailyJournalService(_uow_factory()))
+    return _cached(DailyJournalService(_uow_factory(), _note_index()))
 
 
 @st.cache_resource

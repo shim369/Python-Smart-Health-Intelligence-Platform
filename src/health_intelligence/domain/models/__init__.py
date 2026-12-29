@@ -8,6 +8,7 @@ from health_intelligence.domain.models.health_log import HealthLog
 from health_intelligence.domain.models.ingredient import Ingredient
 from health_intelligence.domain.models.learning_log import LearningLog
 from health_intelligence.domain.models.meal_log import MealLog
+from health_intelligence.domain.models.note import Note, NoteCounts, NoteHit
 from health_intelligence.domain.models.recipe import Recipe
 from health_intelligence.domain.models.recipe_ingredient import RecipeIngredient
 from health_intelligence.domain.models.sleep_log import SleepLog
@@ -29,6 +30,9 @@ __all__ = [
     "Ingredient",
     "LearningLog",
     "MealLog",
+    "Note",
+    "NoteCounts",
+    "NoteHit",
     "Recipe",
     "RecipeIngredient",
     "SleepLog",
