@@ -19,7 +19,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
-from health_intelligence.ai.errors import AIProviderError, AIRateLimitError
+from health_intelligence.ai.errors import AIDailyLimitError, AIProviderError, AIRateLimitError
 from health_intelligence.domain.enums import Locale
 from health_intelligence.insight_agent.llm.protocols import (
     LLMProvider,
@@ -48,6 +48,13 @@ _RATE_LIMIT_TEXT = {
     Locale.EN: "The AI service rate limit was reached (free tiers allow only a few requests per "
     "minute). Please wait about a minute and try again.",
 }
+_DAILY_LIMIT_TEXT = {
+    Locale.JA: "AIサービスの1日の利用上限に達しました。上限は日本時間の16〜17時ごろに戻ります。"
+    "そのあとでもう一度お試しください。",
+    Locale.EN: "The AI service's daily request limit was reached. It resets around midnight "
+    "Pacific Time. Please try again after that.",
+}
+"""Geminiの1日の上限は、太平洋時間の0時(夏時間は日本時間16時、冬時間は17時)に戻る。"""
 _EMPTY_TEXT = {
     Locale.JA: "回答を生成できませんでした。質問を言い換えてもう一度お試しください。",
     Locale.EN: "I could not produce an answer. Please rephrase and try again.",
@@ -143,12 +150,13 @@ class HealthInsightAgent:
                 code = getattr(e.__cause__, "code", None)
                 logger.warning("LLM call failed (%s, code=%s)", type(e).__name__, code)
                 status = "llm_error"
-                # 429(利用上限)は、待てば直るので、そう伝える。それ以外は一般的なエラー文。
-                text = (
-                    _RATE_LIMIT_TEXT[locale]
-                    if isinstance(e, AIRateLimitError)
-                    else _LLM_ERROR_TEXT[locale]
-                )
+                # 429(利用上限)は、いつ直るかを伝える。それ以外は一般的なエラー文。
+                if isinstance(e, AIDailyLimitError):
+                    text = _DAILY_LIMIT_TEXT[locale]
+                elif isinstance(e, AIRateLimitError):
+                    text = _RATE_LIMIT_TEXT[locale]
+                else:
+                    text = _LLM_ERROR_TEXT[locale]
                 break
             llm_calls += 1
             usage = usage + resp.usage

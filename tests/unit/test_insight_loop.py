@@ -11,7 +11,11 @@ from insight_llm_stubs import (
     tool_call_response,
 )
 
-from health_intelligence.ai.errors import AIRateLimitError, AIServiceUnavailableError
+from health_intelligence.ai.errors import (
+    AIDailyLimitError,
+    AIRateLimitError,
+    AIServiceUnavailableError,
+)
 from health_intelligence.domain.enums import Locale
 from health_intelligence.insight_agent.llm.protocols import TokenUsage, ToolCall
 from health_intelligence.insight_agent.loop import AgentConfig, HealthInsightAgent
@@ -147,6 +151,16 @@ def test_query_log_does_not_contain_the_question_text() -> None:
     agent, logs = _agent(ScriptedLLMProvider([text_response("ok")]))
     agent.ask(USER, "私のひみつの質問")
     assert "ひみつ" not in repr(logs[0].to_json())
+
+
+def test_daily_limit_does_not_tell_the_user_to_wait_a_minute() -> None:
+    def limited(system: str, messages: Any, tools: Any):  # type: ignore[no-untyped-def]
+        raise AIDailyLimitError("429 RESOURCE_EXHAUSTED")
+
+    agent, _ = _agent(CallbackLLMProvider(limited))
+    ja, en = agent.ask(USER, "q"), agent.ask(USER, "q", locale=Locale.EN)
+    assert "1日の利用上限" in ja.text and "1分" not in ja.text
+    assert "daily" in en.text and "minute" not in en.text
 
 
 def test_rate_limit_gets_a_specific_message_telling_the_user_to_wait() -> None:
