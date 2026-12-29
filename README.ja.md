@@ -4,7 +4,7 @@
 
 ![ログイン画面: 夕方から翌日の夕方までの1日を半円の空で表し、夕食・睡眠・朝食・昼食・運動を時刻の位置に置いている](docs/images/login.png)
 
-健康データ(食事・運動・睡眠・体重・体調)、学習・PF開発・仕事の記録(長期目標/タスク単位)、買い物メモを1日単位のPDCA(P/D/C/A)形式で記録し、Feature Engineering・ルールベース分析・AIレシピ生成・機械学習による予測を組み合わせて健康管理を支援するWebアプリケーション。
+健康データ(食事・運動・睡眠・体重・体調)、学習・PF開発・仕事の記録(長期目標/タスク単位)、買い物メモを1日単位のPDCA(P/D/C/A)形式で記録し、Feature Engineering・ルールベース分析・記録とメモに答えるAIエージェント・AIレシピ生成・機械学習による予測を組み合わせて健康管理を支援するWebアプリケーション。
 
 詳細な設計は以下を参照。
 
@@ -207,7 +207,7 @@ DBには[pgvector](https://github.com/pgvector/pgvector)拡張が必要(Neonで�
 開発を圧縮スケジュールで進めた都合上、以下は意図的に簡易な実装のままにしてある。
 
 - **Health Score / Recommendation Engine**: スコアはダッシュボードに表示するが、所見と改善提案は「AIに質問」ページでだけ使われる。直近の記録が無い領域は仮に50点として総合に入り、画面にはその旨を表示する。所見の文章は日本語固定(英語の質問ではLLMが翻訳して説明する。`AI_PROVIDER=fake`では日本語のまま表示される)
-- **AIに質問**: 会話はSession Stateにだけ保存し、ブラウザの再読み込みやログアウトで消える。自由なSQL集計には未対応。メモの検索で見つかるのは登録済みのメモだけで、保存時の登録に失敗したメモや、この機能より前のメモは、一括登録スクリプトで登録する([デプロイ](#デプロイstreamlit-community-cloud--neon-を想定)参照)。類似度の下限は、少数の架空のメモで決めた値。食事の時刻を使う分析(「遅い食事」など)は、入力時に時刻を実際の時刻へ直していないと正しい結果にならない
+- **AIに質問**: 会話はSession Stateにだけ保存し、ブラウザの再読み込みやログアウトで消える。自由なSQL集計には未対応。メモの検索で見つかるのは登録済みのメモだけで、保存時の登録に失敗したメモや、この機能より前のメモは、一括登録スクリプトで登録する([デプロイ](#デプロイstreamlit-community-cloud--neon-を想定)参照)。類似度の下限は、少数の架空のメモで決めた値で、関係の薄いメモが混ざることがある。1つの質問でGeminiを複数回呼ぶため、無料枠では利用上限に達することがある。Geminiの応答が遅いとき(1回40秒超)は回答に失敗し、質問し直す必要がある。食事の時刻を使う分析(「遅い食事」など)は、入力時に時刻を実際の時刻へ直していないと正しい結果にならない
 - **Recipe Cache**: プロセスメモリ上の実装。アプリ再起動やStreamlit Community Cloudのスリープ復帰で消える([ai/recipe_cache.py](src/health_intelligence/ai/recipe_cache.py))
 - **読み取りキャッシュ**: リモートDB(Neon)の往復待ちを減らすため、各Serviceの読み取り結果をプロセス内で最大10分キャッシュする([app/services.py](app/services.py))。アプリ経由の書き込みでは即座に破棄されるが、SQL等でDBを直接変更した場合は、アプリを再起動するまで(最長10分)画面に反映されない
 - **HealthLogのフィールド構成**: 汎用的な体調記録の受け皿として、総合スコア(`condition_score`)・体調5軸(朝/夜/メンタル/疲労/ストレス)・`symptoms`・`memo`を持つ。実運用しながら見直しを重ねてきた経緯があり、今後もフィールド構成が変わる前提
@@ -222,8 +222,8 @@ DBには[pgvector](https://github.com/pgvector/pgvector)拡張が必要(Neonで�
 │   ├── domain/              Domain Model(dataclass。Goal/Task/DailyJournal含む)
 │   ├── repositories/        Repository Interface + SQLAlchemy実装
 │   ├── services/            Service Layer(ユースケース)
-│   ├── ai/                  AI Provider(Gemini/Fake)・Retry方針
-│   ├── insight_agent/       「AIに質問」の分析エージェント(ツール・統計・LLMループ)
+│   ├── ai/                  AI Provider(Gemini/Fake)・埋め込み・Retry方針
+│   ├── insight_agent/       「AIに質問」の分析エージェント(ツール・メモ検索・統計・LLMループ)
 │   ├── auth/                認証・Session State
 │   ├── features/            Feature Engineering(純粋関数)
 │   ├── analysis/            Analyzer・Health Score

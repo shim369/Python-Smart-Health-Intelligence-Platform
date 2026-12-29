@@ -436,7 +436,7 @@ flowchart LR
 * **読み取り専用**: `build_uow_factory(read_only=True)`により、トランザクションを`SET TRANSACTION READ ONLY`で開始する。
 * **判定はコードが行う**: 統計(`services/stats.py`)と所見(`services/findings.py`)は決定的に計算する。グラフもツールの戻り値から作り、LLMには渡さない。
 * **期間取得**: 期間を指定するツールは`list_between`(半開区間)で必要な分だけ読む。睡眠は起床日に属し、前日の食事・運動と対応づける(`services/metrics.py`)。
-* **上限**: ツール呼び出しは1問8回まで。超えた場合は、ツール無しで1回だけ回答させる。Timeoutは1回20秒(`factory.py`)。
+* **上限**: ツール呼び出しは1問8回まで。超えた場合は、ツール無しで1回だけ回答させる。Timeoutは1回40秒(`factory.py`)。20秒では、混雑時に30秒前後かかる応答が失敗したため延ばした。
 * **キャッシュ**: `get_insight_agent()`は`_CachedService`で包まない(`ask`が書き込みとみなされ、キャッシュが破棄されるため)。
 * **会話**: `insight_chat:<user_id>`キーでSession Stateにだけ保存し、`AuthSessionState.logout()`で削除する。
 * **ログ**: トークン数・ツール名・所要時間だけを記録し、質問の本文は残さない。
@@ -449,6 +449,7 @@ flowchart LR
 * **検索側は読むだけ**: 質問の処理中は、検索語の埋め込みと読み取りだけを行う。
 * **`note_embeddings`テーブル**: ベクトル(pgvector、768次元)、本文のハッシュ、モデル名を持つ。本文と日付は持たず、検索時に元の記録と結合する。ハッシュが今の本文と違う行は検索に出ない。元の記録を消すと外部キーで一緒に消える。
 * **順位と足切り**: 1ユーザーのメモは多くても数千件のため、近似インデックスは使わず、`user_id`で絞った全件とのコサイン類似度を計算する。モデルごとの下限(`min_similarity`)に満たないメモは返さない。Geminiの下限0.7は架空のメモでの実測による(`ai/measure_note_similarity.py`)。
+* **検索は話題ごとに1回**: 意味で探すため、言い換えての再検索はしないようプロンプトとツールの説明で指示する(無料枠の利用回数を節約するため)。
 * **該当なしの区別**: メモが無い、まだ検索できない、関連するメモが無い、を`status`で返し分ける。
 * **メモ内の指示**: メモの本文はデータとして扱い、中の指示に従わないようプロンプトとツール結果の両方で伝える。従ってしまった場合でも、ツールは読み取り専用で、本人の記録しか読めない。
 * **`AI_PROVIDER=fake`**: 文字の重なりで類似度を出す`HashingEmbeddingProvider`を使い、APIを呼ばない。
@@ -718,7 +719,8 @@ Python-Smart-Health-Intelligence-Platform/
 │       │   │   ├── task.py
 │       │   │   ├── daily_plan_item.py
 │       │   │   ├── daily_task_log.py
-│       │   │   └── daily_journal.py
+│       │   │   ├── daily_journal.py
+│       │   │   └── note.py
 │       │   └── enums.py
 │       ├── services/
 │       │   ├── __init__.py
@@ -732,6 +734,8 @@ Python-Smart-Health-Intelligence-Platform/
 │       │   ├── goal_service.py
 │       │   ├── task_service.py
 │       │   ├── daily_journal_service.py
+│       │   ├── note_index_service.py  # メモ検索用データの作成(10.3節)
+│       │   ├── backfill_note_embeddings.py  # 既存メモの一括登録
 │       │   ├── recommendation_service.py
 │       │   └── recipe_service.py
 │       ├── repositories/
@@ -754,6 +758,7 @@ Python-Smart-Health-Intelligence-Platform/
 │       │       ├── daily_plan_item_repository.py
 │       │       ├── daily_task_log_repository.py
 │       │       ├── daily_journal_repository.py
+│       │       ├── note_embedding_repository.py
 │       │       ├── bounds.py
 │       │       ├── factory.py
 │       │       └── unit_of_work.py
@@ -769,7 +774,7 @@ Python-Smart-Health-Intelligence-Platform/
 │       │   ├── factory.py         # 組み立て
 │       │   ├── loop.py            # LLM ⇄ ツールのループ
 │       │   ├── llm/               # LLMProvider(Gemini/ルールベースFake)
-│       │   ├── services/          # 日次テーブル・統計・所見
+│       │   ├── services/          # 日次テーブル・統計・所見・メモ検索
 │       │   └── tools/             # LLMに見せるツールとグラフ仕様
 │       ├── auth/
 │       ├── ml/

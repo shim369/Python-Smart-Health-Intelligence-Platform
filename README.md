@@ -4,7 +4,7 @@
 
 ![Login screen: a day drawn as a half circle from evening to evening, with dinner, sleep, breakfast, lunch and a workout placed at their times](docs/images/login.png)
 
-A web application that records health data (meals, workouts, sleep, weight, condition), study/portfolio-development/work logs (tracked per long-term goal/task), and a shopping memo, all in a daily PDCA (Plan/Do/Check/Act) format, and supports health management by combining Feature Engineering, rule-based analysis, AI recipe generation, and machine-learning prediction.
+A web application that records health data (meals, workouts, sleep, weight, condition), study/portfolio-development/work logs (tracked per long-term goal/task), and a shopping memo, all in a daily PDCA (Plan/Do/Check/Act) format, and supports health management by combining Feature Engineering, rule-based analysis, an AI agent that answers questions about your logs and notes, AI recipe generation, and machine-learning prediction.
 
 See below for the detailed design (documents are in Japanese).
 
@@ -208,7 +208,7 @@ The database needs the [pgvector](https://github.com/pgvector/pgvector) extensio
 Because development proceeded on a compressed schedule, the following are intentionally left as simplified implementations.
 
 - **Health Score / Recommendation Engine**: the score is shown on the Dashboard, but the findings and suggestions are used only on the "Ask AI" page. A domain without recent records counts as a provisional 50 in the overall score, and the screen says so. Findings are written in Japanese only (for English questions the LLM translates them; with `AI_PROVIDER=fake` they stay in Japanese).
-- **Ask AI**: conversations live only in Session State and disappear on browser reload or logout. Free-form SQL aggregation is not supported yet. Note search only finds notes that have been indexed: if indexing fails when a note is saved (or for notes older than this feature), run the backfill script (see [Deployment](#deployment-assumes-streamlit-community-cloud--neon)). The similarity cutoff was chosen from a small set of made-up notes. Analyses based on meal times (such as "late meal") are only correct if the time was set to the actual meal time when logging.
+- **Ask AI**: conversations live only in Session State and disappear on browser reload or logout. Free-form SQL aggregation is not supported yet. Note search only finds notes that have been indexed: if indexing fails when a note is saved (or for notes older than this feature), run the backfill script (see [Deployment](#deployment-assumes-streamlit-community-cloud--neon)). The similarity cutoff was chosen from a small set of made-up notes, so loosely related notes can appear. One question makes several Gemini calls, so on the free tier it can hit the rate limit; when Gemini is slow (over 40 seconds per call), the answer fails and has to be asked again. Analyses based on meal times (such as "late meal") are only correct if the time was set to the actual meal time when logging.
 - **Recipe Cache**: an in-process-memory implementation. It is lost on app restart or when Streamlit Community Cloud wakes from sleep ([ai/recipe_cache.py](src/health_intelligence/ai/recipe_cache.py)).
 - **Read cache**: to cut round trips to the remote DB (Neon), each service's read results are cached in-process for up to 10 minutes ([app/services.py](app/services.py)). Writes made through the app invalidate it immediately, but changes made directly in the DB (e.g. via SQL) do not show up until the app restarts (up to 10 minutes).
 - **HealthLog field set**: as a catch-all for general condition tracking, it holds an overall score (`condition_score`), the 5-axis condition (morning/evening/mental/fatigue/stress), `symptoms`, and `memo`. This field set has already been revised once based on real-world use, and is expected to keep evolving.
@@ -223,8 +223,8 @@ Because development proceeded on a compressed schedule, the following are intent
 │   ├── domain/              Domain models (dataclass; includes Goal/Task/DailyJournal)
 │   ├── repositories/        Repository interfaces + SQLAlchemy implementation
 │   ├── services/            Service layer (use cases)
-│   ├── ai/                  AI provider (Gemini/Fake) & retry policy
-│   ├── insight_agent/       "Ask AI" analysis agent (tools, statistics, LLM loop)
+│   ├── ai/                  AI provider (Gemini/Fake), embeddings & retry policy
+│   ├── insight_agent/       "Ask AI" analysis agent (tools, note search, statistics, LLM loop)
 │   ├── auth/                Authentication & session state
 │   ├── features/             Feature engineering (pure functions)
 │   ├── analysis/             Analyzers & Health Score
