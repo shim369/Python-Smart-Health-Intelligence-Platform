@@ -123,7 +123,7 @@ def test_ranking_threshold_and_user_isolation(env) -> None:
 def test_period_includes_both_ends_in_japan_time(env) -> None:
     for day in (date(2026, 11, 1), DAY, date(2026, 11, 3)):
         # 0時台(JST)はUTCでは前日になる
-        env.health.record_health_log(_health(env.user, f"頭痛 {day}", day, hour=0))
+        env.health.record_health_log(_health(env.user, "頭痛", day, hour=0))
 
     def days(**period) -> set[date]:
         return {h.note_date for h in env.find(env.user, "頭痛", **period).hits}
@@ -204,7 +204,7 @@ def test_another_model_is_not_compared(env) -> None:
 def test_index_cannot_be_written_while_answering(env) -> None:
     log = _health(env.user, "頭痛")
     HealthService(_factory()).record_health_log(log)
-    note = Note(env.user, NoteKind.HEALTH, log.health_log_id, "頭痛")
+    note = Note(user_id=env.user, kind=NoteKind.HEALTH, source_id=log.health_log_id, text="頭痛")
     with (
         _factory(read_only=True)() as uow,
         pytest.raises(DBAPIError, match="read-only transaction") as raised,
